@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import "./globals.css";
+import { Sidebar } from "@/components/Sidebar";
+import { ToastProvider } from "@/components/Toast";
+
+export const metadata: Metadata = {
+  title: "Toran Caterers & Decoration",
+  description: "Business Management System for Toran Caterers & Decoration — Quotations, Menu Management, and more.",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="antialiased" suppressHydrationWarning>
+        <ToastProvider>
+          <div className="flex h-screen overflow-hidden">
+            <Sidebar />
+            <main className="flex-1 overflow-y-auto">
+              {children}
+            </main>
+          </div>
+        </ToastProvider>
+      </body>
+    </html>
+  );
+}
