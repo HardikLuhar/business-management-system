@@ -66,6 +66,10 @@ export async function GET(request: NextRequest) {
       orderBy: { date: "asc" },
     });
 
+    // Fetch company name for report header
+    const settings = await prisma.companySettings.findFirst();
+    const companyName = settings?.companyName || "My Company";
+
     // Build all rows
     const rows: {
       date: string;
@@ -217,7 +221,7 @@ export async function GET(request: NextRequest) {
     };
 
     // Row 0: Title
-    writeCell(0, 0, "Toran Caterers - Cash Book", sTitle, "s");
+    writeCell(0, 0, `${companyName} - Cash Book`, sTitle, "s");
     for (let c = 1; c <= 6; c++) {
       writeCell(0, c, "", sTitle, "s");
     }

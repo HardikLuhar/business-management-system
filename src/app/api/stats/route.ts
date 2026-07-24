@@ -3,9 +3,6 @@ import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
-    const today = new Date();
-    const todayStr = today.toISOString().split("T")[0];
-
     const [totalQuotations, totalFoodItems, totalCategories, totalClients, totalBills] =
       await Promise.all([
         prisma.quotation.count(),
@@ -15,18 +12,19 @@ export async function GET() {
         prisma.bill.count(),
       ]);
 
-    // Fetch today's cash book summary
-    let cashBookToday = { totalIncome: 0, totalExpense: 0, netAmount: 0 };
-    const todayDay = await prisma.cashBookDay.findUnique({
-      where: { date: todayStr },
+    // Fetch all-time cash book summary (sum of all days)
+    const cashBookTotals = await prisma.cashBookDay.aggregate({
+      _sum: {
+        totalIncome: true,
+        totalExpense: true,
+        netAmount: true,
+      },
     });
-    if (todayDay) {
-      cashBookToday = {
-        totalIncome: todayDay.totalIncome,
-        totalExpense: todayDay.totalExpense,
-        netAmount: todayDay.netAmount,
-      };
-    }
+    const cashBookSummary = {
+      totalIncome: cashBookTotals._sum.totalIncome || 0,
+      totalExpense: cashBookTotals._sum.totalExpense || 0,
+      netAmount: cashBookTotals._sum.netAmount || 0,
+    };
 
     return NextResponse.json({
       totalQuotations,
@@ -34,7 +32,7 @@ export async function GET() {
       totalCategories,
       totalClients,
       totalBills,
-      cashBookToday,
+      cashBookToday: cashBookSummary,
     });
   } catch {
     return NextResponse.json({

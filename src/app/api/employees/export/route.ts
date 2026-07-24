@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
 
     // Fetch company name for report header
     const settings = await prisma.companySettings.findFirst();
-    const companyName = settings?.companyName || "Toran Caterers";
+    const companyName = settings?.companyName || "My Company";
 
     // Styles
     const sTitle = {

@@ -7,9 +7,9 @@ import { prisma } from "./prisma";
 // ─── Constants ─────────────────────────────────────────────────────────────────
 const APP_VERSION = "0.1.0";
 
-/** Returns the AppData backup directory: D:\_HARDIK\my data\toran-backup*/
+/** Returns the AppData backup directory for storing backups */
 export function getBackupDir(): string {
-  const appDataDir = path.join("D:", "_HARDIK", "my data", "toran-backup");
+  const appDataDir = path.join(os.homedir(), "AppData", "Roaming", "BusinessManager", "Backups");
   if (!fs.existsSync(appDataDir)) {
     fs.mkdirSync(appDataDir, { recursive: true });
   }
@@ -101,13 +101,19 @@ async function _createZipBackup(
   }
 
   // 3. Add metadata
+  // Fetch company name dynamically for metadata
+  let creatorName = "Business Manager Backup System";
+  try {
+    const settings = await prisma.companySettings.findFirst();
+    if (settings?.companyName) creatorName = `${settings.companyName} Backup System`;
+  } catch { /* use default */ }
   const metadata = {
     backupDate: new Date().toISOString(),
     softwareVersion: APP_VERSION,
     backupType,
     databaseFile: "database.db",
     uploadsFolder: "uploads/",
-    createdBy: "Toran Caterers Backup System",
+    createdBy: creatorName,
   };
   zip.addFile("metadata.json", Buffer.from(JSON.stringify(metadata, null, 2)));
 

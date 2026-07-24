@@ -4,8 +4,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { ToastProvider } from "@/components/Toast";
 
 export const metadata: Metadata = {
-  title: "Toran Caterers & Decoration",
-  description: "Business Management System for Toran Caterers & Decoration — Quotations, Menu Management, and more.",
+  title: "Business Management System",
+  description: "Complete Business Management System — Quotations, Bills, Menu Management, and more.",
 };
 
 export default function RootLayout({

@@ -594,7 +594,7 @@ export default function NewQuotationPage() {
       // Title
       children.push(
         new Paragraph({
-          children: [new TextRun({ text: companySettings.companyName || "Toran Caterers & Decoration", bold: true, size: 36, color: "B91C3C" })],
+          children: [new TextRun({ text: companySettings.companyName || "My Company", bold: true, size: 36, color: "B91C3C" })],
           alignment: AlignmentType.CENTER,
         })
       );

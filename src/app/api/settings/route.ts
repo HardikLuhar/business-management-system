@@ -8,7 +8,7 @@ export async function GET() {
     if (!settings) {
       settings = await prisma.companySettings.create({
         data: {
-          companyName: "Toran Caterers & Decoration",
+          companyName: "My Company",
           address: "",
           contact1: "",
           contact2: "",
@@ -56,7 +56,7 @@ export async function PUT(request: Request) {
         paymentInstructions: body.paymentInstructions ?? "",
       },
       create: {
-        companyName: body.companyName || "Toran Caterers & Decoration",
+        companyName: body.companyName || "My Company",
         logo: body.logo,
         address: body.address || "",
         contact1: body.contact1 || "",

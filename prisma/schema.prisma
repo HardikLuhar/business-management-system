@@ -8,7 +8,7 @@ datasource db {
 
 model CompanySettings {
   id                Int      @id @default(1)
-  companyName       String   @default("Toran Caterers & Decoration")
+  companyName       String   @default("My Company")
   logo              String?  // base64 encoded image
   address           String   @default("")
   contact1          String   @default("")

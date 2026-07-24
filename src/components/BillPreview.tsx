@@ -86,7 +86,7 @@ export function BillPreview(props: BillPreviewProps) {
                 letterSpacing: "-0.5px",
               }}
             >
-              {companySettings.companyName || "Toran Caterers & Decoration"}
+              {companySettings.companyName || "My Company"}
             </h1>
             {companySettings.address && (
               <p style={{ fontSize: "13px", color: "#4b5563", margin: "4px 0 0", lineHeight: 1.5 }}>

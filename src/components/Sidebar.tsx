@@ -15,7 +15,8 @@ import {
   Wallet,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import Image from "next/image";
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -32,6 +33,21 @@ const navItems = [
 export function Sidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const [companyName, setCompanyName] = useState("My Company");
+  const [companyLogo, setCompanyLogo] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/settings")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.companyName) setCompanyName(data.companyName);
+        if (data.logo) setCompanyLogo(data.logo);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Get first letter for the logo icon fallback
+  const logoInitial = companyName.charAt(0).toUpperCase() || "B";
 
   return (
     <aside
@@ -41,13 +57,18 @@ export function Sidebar() {
     >
       {/* Logo Area */}
       <div className="p-4 flex items-center gap-3 border-b border-white/5">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-accent-500 flex items-center justify-center flex-shrink-0">
-          <span className="text-white font-bold text-lg">T</span>
-        </div>
+        {companyLogo ? (
+          <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 relative">
+            <Image src={companyLogo} alt="Logo" fill className="object-contain" />
+          </div>
+        ) : (
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-accent-500 flex items-center justify-center flex-shrink-0">
+            <span className="text-white font-bold text-lg">{logoInitial}</span>
+          </div>
+        )}
         {!collapsed && (
           <div className="animate-fade-in overflow-hidden">
-            <h1 className="text-sm font-bold text-white leading-tight">Toran Caterers</h1>
-            <p className="text-[10px] text-surface-200 leading-tight">& Decoration</p>
+            <h1 className="text-sm font-bold text-white leading-tight truncate">{companyName}</h1>
           </div>
         )}
       </div>

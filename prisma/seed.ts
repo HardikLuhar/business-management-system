@@ -2012,12 +2012,12 @@ async function main() {
     where: { id: 1 },
     update: {},
     create: {
-      companyName: "Toran Caterers & Decoration",
-      address: "35, Shree Sharan Complex, Opp, Dev Nandan Suprime, Nr. Crystal School, Vastra, Ahmedabad, Gujarat",
-      contact1: "+91 9601998879",
-      contact2: "+91 9724363981",
-      footerText: "Thank you for choosing Toran Caterers & Decoration! We look forward to serving you.",
-      terms: "1. ડિસ્પ્લે કાઉન્ટર નો ચાર્જ EXTRA રહેશે.\n2. V.I.P BOYS - 10 આવી જશે .\n3. આપેલા ભાવમાં માલ સામાન, સર્વિસ સ્ટાફ એન્ડ ક્રોકરી અમારી હશે .\n4. PAYMENT TERMS \n    A. Advance 10% \n    B. 70% Advance before 25 days \n    C. Balance After Event.\n5. મેનુમાં લખેલી સંખ્યા કરતા ડીશ EXTRA  હશે તો લખેલા ભાવ પ્રમાણે પર દિશના ચાર્જ EXTRA રહેશે ",
+      companyName: "My Company",
+      address: "",
+      contact1: "",
+      contact2: "",
+      footerText: "Thank you for your business! We look forward to serving you.",
+      terms: "",
     },
   });
   console.log("✅ Company settings created");

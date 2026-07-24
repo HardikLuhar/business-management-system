@@ -162,7 +162,7 @@ export default function BillDetailPage({
         new Paragraph({
           children: [
             new TextRun({
-              text: companySettings.companyName || "Toran Caterers & Decoration",
+              text: companySettings.companyName || "My Company",
               bold: true,
               size: 36,
               color: "B91C3C",

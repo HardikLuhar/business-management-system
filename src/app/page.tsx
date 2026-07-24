@@ -104,11 +104,18 @@ export default function DashboardPage() {
     totalBills: 0,
     cashBookToday: { totalIncome: 0, totalExpense: 0, netAmount: 0 },
   });
+  const [companyName, setCompanyName] = useState("Your Business");
 
   useEffect(() => {
     fetch("/api/stats")
       .then((res) => res.json())
       .then((data) => setStats(data))
+      .catch(() => {});
+    fetch("/api/settings")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.companyName) setCompanyName(data.companyName);
+      })
       .catch(() => {});
   }, []);
 
@@ -121,11 +128,11 @@ export default function DashboardPage() {
         <div className="flex items-center gap-3 mb-2">
           <div className="w-2 h-8 rounded-full bg-gradient-to-b from-brand-400 to-accent-400" />
           <h1 className="text-3xl font-bold text-white">
-            Welcome to <span className="gradient-text">Toran Caterers</span>
+            Welcome to <span className="gradient-text">{companyName}</span>
           </h1>
         </div>
         <p className="text-surface-200 ml-5 text-sm">
-          Your complete catering business management system
+          Your complete business management system
         </p>
       </div>
 
@@ -156,7 +163,7 @@ export default function DashboardPage() {
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400" />
           <div className="flex items-center gap-2 mb-4">
             <Wallet size={18} className="text-teal-400" />
-            <h3 className="text-sm font-semibold text-white">Today&apos;s Cash Book</h3>
+            <h3 className="text-sm font-semibold text-white">Overall Cash Book</h3>
             <ArrowRight size={14} className="text-surface-300 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
           <div className="grid grid-cols-3 gap-6">

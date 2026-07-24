@@ -110,7 +110,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       <div className="px-8 py-6" style={{ background: 'linear-gradient(to right, #be123c, #f43f5e)', color: '#ffffff' }}>
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">{companySettings.companyName || "Toran Caterers & Decoration"}</h1>
+            <h1 className="text-3xl font-bold">{companySettings.companyName || "My Company"}</h1>
             <p className="text-base mt-1" style={{ color: '#ffe4e6' }}>{companySettings.address}</p>
           </div>
           {companySettings.logo && (
