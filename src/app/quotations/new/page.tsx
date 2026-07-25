@@ -1290,7 +1290,7 @@ export default function NewQuotationPage() {
                                 <input
                                   value={customItemCategory}
                                   onChange={(e) => setCustomItemCategory(e.target.value)}
-                                  className="form-input w-36 text-sm"
+                                  className="form-input flex-1 text-sm"
                                   placeholder="Category (optional)"
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter") addCustomItemToSession();
