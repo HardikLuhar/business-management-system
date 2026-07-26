@@ -18,6 +18,14 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  CloudOff,
+  CloudUpload,
+  Link2,
+  Link2Off,
+  ExternalLink,
+  Mail,
+  FolderOpen,
+  Upload,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
 
@@ -33,8 +41,11 @@ interface BackupHistoryItem {
   sizeBytes: number;
   cloudSynced: boolean;
   cloudProvider: string | null;
+  cloudFileId: string | null;
+  cloudStatus: string;
   softwareVersion: string;
   errorMessage: string | null;
+  retryCount: number;
 }
 
 interface BackupSettingsData {
@@ -45,6 +56,10 @@ interface BackupSettingsData {
   retainDailyCount: number;
   retainMonthlyCount: number;
   hasGoogleDriveToken: boolean;
+  googleConnected: boolean;
+  connectedEmail: string | null;
+  googleDriveFolderId: string | null;
+  isGoogleConfigured: boolean;
 }
 
 interface BackupData {
@@ -95,6 +110,36 @@ function timeAgo(dateStr: string) {
   return formatDate(dateStr);
 }
 
+// ─── Cloud Status Badge ─────────────────────────────────────────────────────────
+
+function CloudStatusBadge({ status }: { status: string }) {
+  switch (status) {
+    case "Uploaded":
+      return (
+        <div className="flex items-center gap-1.5">
+          <Cloud size={14} className="text-sky-400" />
+          <span className="text-sky-400 text-xs">Uploaded</span>
+        </div>
+      );
+    case "Pending":
+      return (
+        <div className="flex items-center gap-1.5">
+          <CloudUpload size={14} className="text-amber-400" />
+          <span className="text-amber-400 text-xs">Pending</span>
+        </div>
+      );
+    case "Failed":
+      return (
+        <div className="flex items-center gap-1.5">
+          <CloudOff size={14} className="text-red-400" />
+          <span className="text-red-400 text-xs">Failed</span>
+        </div>
+      );
+    default:
+      return <span className="text-surface-300 text-xs">Local</span>;
+  }
+}
+
 // ─── Component ──────────────────────────────────────────────────────────────────
 
 export default function BackupRestore() {
@@ -107,6 +152,9 @@ export default function BackupRestore() {
   const [showSettings, setShowSettings] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState<BackupHistoryItem | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [uploadingPending, setUploadingPending] = useState(false);
 
   // Settings form state
   const [frequency, setFrequency] = useState("daily");
@@ -142,6 +190,22 @@ export default function BackupRestore() {
     fetchData();
   }, [fetchData]);
 
+  // Check for Google OAuth redirect parameters
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("googleConnected") === "true") {
+      const email = params.get("email") || "";
+      showToast(`Google Drive connected: ${email}`);
+      // Clean URL
+      window.history.replaceState({}, "", "/settings");
+      fetchData();
+    }
+    if (params.get("googleError")) {
+      showToast(`Google Drive error: ${params.get("googleError")}`, "error");
+      window.history.replaceState({}, "", "/settings");
+    }
+  }, [showToast, fetchData]);
+
   // ─── Create Backup ─────────────────────────────────────────────────────────
 
   const handleCreateBackup = async () => {
@@ -170,7 +234,10 @@ export default function BackupRestore() {
       const res = await fetch("/api/backup/restore", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ backupId: backup.id }),
+        body: JSON.stringify({
+          backupId: backup.id,
+          source: backup.cloudFileId ? "cloud" : "local",
+        }),
       });
       const json = await res.json();
       if (res.ok && json.success) {
@@ -247,6 +314,70 @@ export default function BackupRestore() {
     }
   };
 
+  // ─── Google Drive Connect ───────────────────────────────────────────────────
+
+  const handleConnectGoogle = async () => {
+    setConnecting(true);
+    try {
+      const res = await fetch("/api/backup/connect-google", { method: "POST" });
+      const json = await res.json();
+      if (res.ok && json.authUrl) {
+        // Open Google OAuth in a new window/tab
+        window.open(json.authUrl, "_self");
+      } else {
+        showToast(json.error || "Failed to connect Google Drive", "error");
+        setConnecting(false);
+      }
+    } catch {
+      showToast("Failed to connect Google Drive", "error");
+      setConnecting(false);
+    }
+  };
+
+  // ─── Google Drive Disconnect ────────────────────────────────────────────────
+
+  const handleDisconnectGoogle = async () => {
+    setDisconnecting(true);
+    try {
+      const res = await fetch("/api/backup/disconnect", { method: "POST" });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        showToast("Google Drive disconnected");
+        await fetchData();
+      } else {
+        showToast(json.error || "Failed to disconnect", "error");
+      }
+    } catch {
+      showToast("Failed to disconnect Google Drive", "error");
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
+  // ─── Upload Pending ─────────────────────────────────────────────────────────
+
+  const handleUploadPending = async () => {
+    setUploadingPending(true);
+    try {
+      const res = await fetch("/api/backup/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        showToast("Pending uploads processed");
+        await fetchData();
+      } else {
+        showToast(json.error || "Upload failed", "error");
+      }
+    } catch {
+      showToast("Failed to upload pending backups", "error");
+    } finally {
+      setUploadingPending(false);
+    }
+  };
+
   // ─── Render ──────────────────────────────────────────────────────────────────
 
   if (loading) {
@@ -259,6 +390,8 @@ export default function BackupRestore() {
   }
 
   const lastSuccessful = data?.history.find((b) => b.status === "Success");
+  const lastCloudUploaded = data?.history.find((b) => b.cloudStatus === "Uploaded");
+  const pendingCount = data?.history.filter((b) => b.cloudStatus === "Pending").length || 0;
 
   return (
     <div className="space-y-6">
@@ -269,21 +402,60 @@ export default function BackupRestore() {
           <h2 className="text-base font-semibold text-white">Backup Status</h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Last Backup */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          {/* Local Backup */}
           <div className="rounded-xl p-4" style={{ background: "rgba(17,17,24,0.6)", border: "1px solid rgba(82,82,107,0.2)" }}>
-            <div className="text-xs text-surface-200 uppercase tracking-wider mb-2">Last Backup</div>
+            <div className="flex items-center gap-1.5 mb-2">
+              <HardDrive size={12} className="text-surface-200" />
+              <span className="text-xs text-surface-200 uppercase tracking-wider">Local Backup</span>
+            </div>
             {lastSuccessful ? (
               <>
-                <div className="text-white font-semibold text-sm">
-                  {formatDate(lastSuccessful.backupDate)}
+                <div className="flex items-center gap-1.5 mb-1">
+                  <CheckCircle2 size={14} className="text-green-400" />
+                  <span className="text-green-400 font-semibold text-sm">Success</span>
                 </div>
-                <div className="text-surface-100 text-xs mt-0.5">
-                  {formatTime(lastSuccessful.backupDate)} · {timeAgo(lastSuccessful.backupDate)}
+                <div className="text-surface-100 text-xs">
+                  {formatDate(lastSuccessful.backupDate)} · {formatTime(lastSuccessful.backupDate)}
                 </div>
               </>
             ) : (
               <div className="text-surface-200 text-sm">No backups yet</div>
+            )}
+          </div>
+
+          {/* Cloud Backup */}
+          <div className="rounded-xl p-4" style={{ background: "rgba(17,17,24,0.6)", border: "1px solid rgba(82,82,107,0.2)" }}>
+            <div className="flex items-center gap-1.5 mb-2">
+              <Cloud size={12} className="text-surface-200" />
+              <span className="text-xs text-surface-200 uppercase tracking-wider">Cloud Backup</span>
+            </div>
+            {!data?.settings.cloudEnabled ? (
+              <div className="text-surface-300 text-sm">Not enabled</div>
+            ) : !data?.settings.googleConnected ? (
+              <div className="flex items-center gap-1.5">
+                <CloudOff size={14} className="text-surface-300" />
+                <span className="text-surface-300 text-sm">Not connected</span>
+              </div>
+            ) : lastCloudUploaded ? (
+              <>
+                <div className="flex items-center gap-1.5 mb-1">
+                  <CheckCircle2 size={14} className="text-sky-400" />
+                  <span className="text-sky-400 font-semibold text-sm">Uploaded</span>
+                </div>
+                <div className="text-surface-100 text-xs">
+                  {formatDate(lastCloudUploaded.backupDate)} · {formatTime(lastCloudUploaded.backupDate)}
+                </div>
+              </>
+            ) : pendingCount > 0 ? (
+              <div className="flex items-center gap-1.5">
+                <CloudUpload size={14} className="text-amber-400" />
+                <span className="text-amber-400 font-semibold text-sm">
+                  {pendingCount} Pending
+                </span>
+              </div>
+            ) : (
+              <div className="text-surface-300 text-sm">No cloud backups</div>
             )}
           </div>
 
@@ -293,7 +465,7 @@ export default function BackupRestore() {
             {lastSuccessful ? (
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={16} className="text-green-400" />
-                <span className="text-green-400 font-semibold text-sm">Successful</span>
+                <span className="text-green-400 font-semibold text-sm">Healthy</span>
               </div>
             ) : (
               <div className="flex items-center gap-2">
@@ -303,7 +475,7 @@ export default function BackupRestore() {
             )}
             {lastSuccessful && (
               <div className="text-surface-200 text-xs mt-1">
-                {formatSize(lastSuccessful.sizeBytes)} · {lastSuccessful.backupType}
+                {formatSize(lastSuccessful.sizeBytes)} · {timeAgo(lastSuccessful.backupDate)}
               </div>
             )}
           </div>
@@ -345,6 +517,25 @@ export default function BackupRestore() {
               </>
             )}
           </button>
+          {pendingCount > 0 && data?.settings.googleConnected && (
+            <button
+              onClick={handleUploadPending}
+              disabled={uploadingPending}
+              className="btn-secondary"
+            >
+              {uploadingPending ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Uploading...
+                </>
+              ) : (
+                <>
+                  <Upload size={16} />
+                  Upload Pending ({pendingCount})
+                </>
+              )}
+            </button>
+          )}
           <button
             onClick={() => setShowSettings(!showSettings)}
             className="btn-secondary"
@@ -420,14 +611,15 @@ export default function BackupRestore() {
             </div>
           </div>
 
-          {/* Cloud Backup */}
+          {/* ─── Google Drive Cloud Backup Section ──────────────────────── */}
           <div className="mt-6 pt-5" style={{ borderTop: "1px solid rgba(82,82,107,0.2)" }}>
             <div className="flex items-center gap-3 mb-4">
               <Cloud size={18} className="text-brand-400" />
-              <h3 className="text-sm font-semibold text-white">Cloud Backup</h3>
+              <h3 className="text-sm font-semibold text-white">Google Drive Cloud Backup</h3>
             </div>
 
-            <label className="flex items-center gap-3 cursor-pointer group">
+            {/* Cloud Enable Toggle */}
+            <label className="flex items-center gap-3 cursor-pointer group mb-4">
               <div
                 className="relative w-10 h-5 rounded-full transition-colors"
                 style={{
@@ -449,14 +641,110 @@ export default function BackupRestore() {
             </label>
 
             {cloudEnabled && (
-              <div className="mt-4 rounded-xl p-4" style={{ background: "rgba(17,17,24,0.4)", border: "1px solid rgba(82,82,107,0.15)" }}>
-                <div className="flex items-center gap-2 text-amber-400 text-xs">
-                  <AlertTriangle size={14} />
-                  <span>
-                    Google Drive integration requires API credentials. This will be configured
-                    in a future update. Local backups will always work.
-                  </span>
-                </div>
+              <div className="rounded-xl p-5" style={{ background: "rgba(17,17,24,0.4)", border: "1px solid rgba(82,82,107,0.15)" }}>
+                {!data?.settings.isGoogleConfigured ? (
+                  /* Not configured in .env */
+                  <div className="flex items-center gap-2 text-amber-400 text-xs">
+                    <AlertTriangle size={14} />
+                    <span>
+                      Google OAuth credentials not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env file.
+                    </span>
+                  </div>
+                ) : data?.settings.googleConnected ? (
+                  /* Connected */
+                  <div className="space-y-4">
+                    {/* Connection Status */}
+                    <div className="flex items-center gap-2">
+                      <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+                      <span className="text-green-400 font-medium text-sm">Connected</span>
+                    </div>
+
+                    {/* Info Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="flex items-center gap-2 text-sm">
+                        <Mail size={14} className="text-surface-200" />
+                        <span className="text-surface-200">Account:</span>
+                        <span className="text-white font-medium">
+                          {data.settings.connectedEmail || "Unknown"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-sm">
+                        <FolderOpen size={14} className="text-surface-200" />
+                        <span className="text-surface-200">Folder:</span>
+                        <span className="text-white font-medium">CatNess</span>
+                      </div>
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <button
+                        onClick={handleConnectGoogle}
+                        disabled={connecting}
+                        className="btn-secondary text-xs"
+                      >
+                        {connecting ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <Link2 size={14} />
+                        )}
+                        Reconnect
+                      </button>
+                      <button
+                        onClick={handleDisconnectGoogle}
+                        disabled={disconnecting}
+                        className="btn-secondary text-xs"
+                        style={{ color: "#fca5a5" }}
+                      >
+                        {disconnecting ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <Link2Off size={14} />
+                        )}
+                        Disconnect
+                      </button>
+                      {data.settings.googleDriveFolderId && (
+                        <a
+                          href={`https://drive.google.com/drive/folders/${data.settings.googleDriveFolderId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-secondary text-xs"
+                        >
+                          <ExternalLink size={14} />
+                          Open Google Drive
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  /* Not connected — show connect button */
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 text-surface-200 text-sm">
+                      <CloudOff size={14} />
+                      <span>Google Drive is not connected.</span>
+                    </div>
+                    <button
+                      onClick={handleConnectGoogle}
+                      disabled={connecting}
+                      className="btn-primary text-sm"
+                    >
+                      {connecting ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" />
+                          Connecting...
+                        </>
+                      ) : (
+                        <>
+                          <Cloud size={16} />
+                          Connect Google Drive
+                        </>
+                      )}
+                    </button>
+                    <p className="text-surface-300 text-xs">
+                      You will be redirected to Google to sign in and grant permission.
+                      You only need to do this once.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -521,7 +809,7 @@ export default function BackupRestore() {
                   <th>Date</th>
                   <th>Size</th>
                   <th>Type</th>
-                  <th>Status</th>
+                  <th>Local</th>
                   <th>Cloud</th>
                   <th className="text-right">Actions</th>
                 </tr>
@@ -570,14 +858,7 @@ export default function BackupRestore() {
                       )}
                     </td>
                     <td>
-                      {backup.cloudSynced ? (
-                        <div className="flex items-center gap-1.5">
-                          <Cloud size={14} className="text-sky-400" />
-                          <span className="text-sky-400 text-xs">Synced</span>
-                        </div>
-                      ) : (
-                        <span className="text-surface-300 text-xs">Local</span>
-                      )}
+                      <CloudStatusBadge status={backup.cloudStatus} />
                     </td>
                     <td>
                       <div className="flex items-center justify-end gap-1">
@@ -653,6 +934,12 @@ export default function BackupRestore() {
                   <span className="text-white">{formatSize(confirmRestore.sizeBytes)}</span>
                 </div>
                 <div className="flex justify-between">
+                  <span className="text-surface-200">Source:</span>
+                  <span className="text-white">
+                    {confirmRestore.cloudFileId ? "Cloud + Local" : "Local"}
+                  </span>
+                </div>
+                <div className="flex justify-between">
                   <span className="text-surface-200">Version:</span>
                   <span className="text-white">{confirmRestore.softwareVersion}</span>
                 </div>
@@ -662,7 +949,8 @@ export default function BackupRestore() {
             <div className="rounded-xl p-3 mb-5" style={{ background: "rgba(220,38,38,0.1)", border: "1px solid rgba(220,38,38,0.2)" }}>
               <p className="text-red-300 text-xs">
                 <strong>Warning:</strong> This will replace the current database and all uploaded files
-                with the data from this backup. The application will need to be restarted after restore.
+                with the data from this backup. A safety backup of your current data will be created first.
+                The application will need to be restarted after restore.
               </p>
             </div>
 

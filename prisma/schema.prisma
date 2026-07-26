@@ -247,8 +247,10 @@ model BackupSettings {
   cloudProvider       String   @default("google_drive") // "google_drive" (extensible for future providers)
   backupFrequency     String   @default("daily")        // "daily", "weekly", "manual"
   backupTime          String   @default("02:00")        // HH:mm format
-  googleDriveTokens   String?  // JSON: OAuth tokens (encrypted in future)
-  googleDriveFolderId String?  // Folder ID on Google Drive for backups
+  googleDriveTokens   String?  // JSON: refresh token (access tokens are never stored)
+  googleDriveFolderId String?  // Root folder ID on Google Drive for backups
+  googleConnected     Boolean  @default(false)           // Whether Google Drive is connected
+  connectedEmail      String?  // Email of the connected Google account
   retainDailyCount    Int      @default(30)
   retainMonthlyCount  Int      @default(12)
   createdAt           DateTime @default(now())
@@ -256,18 +258,22 @@ model BackupSettings {
 }
 
 model BackupHistory {
-  id              Int      @id @default(autoincrement())
-  filename        String   // e.g. "2027-07-18_020000.zip"
-  filepath        String   // full local path
-  backupDate      DateTime @default(now())
-  backupType      String   // "Automatic" or "Manual"
-  status          String   @default("Success") // "Success", "Failed"
-  sizeBytes       Int      @default(0)
-  cloudSynced     Boolean  @default(false)
-  cloudProvider   String?  // "google_drive" or null
-  cloudFileId     String?  // Remote file ID on cloud provider
-  softwareVersion String   @default("0.1.0")
-  errorMessage    String?  // Error details if status is "Failed"
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                Int       @id @default(autoincrement())
+  filename          String    // e.g. "2027-07-18_020000.zip"
+  filepath          String    // full local path
+  backupDate        DateTime  @default(now())
+  backupType        String    // "Automatic" or "Manual"
+  status            String    @default("Success") // "Success", "Failed"
+  sizeBytes         Int       @default(0)
+  cloudSynced       Boolean   @default(false)
+  cloudProvider     String?   // "google_drive" or null
+  cloudFileId       String?   // Remote file ID on cloud provider
+  cloudFolderPath   String?   // Full cloud folder path, e.g. "CatNess/2026/July/"
+  cloudStatus       String    @default("None")   // "None", "Pending", "Uploaded", "Failed"
+  lastUploadAttempt DateTime? // Timestamp of last cloud upload attempt
+  retryCount        Int       @default(0)         // Number of upload retry attempts
+  softwareVersion   String    @default("0.1.0")
+  errorMessage      String?   // Error details if status is "Failed"
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 }

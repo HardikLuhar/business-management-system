@@ -1,5 +1,6 @@
 import cron, { type ScheduledTask } from "node-cron";
 import { createLocalBackup, applyRetentionPolicy, getBackupSettings } from "./backupService";
+import { uploadPendingBackups } from "./googleDriveService";
 import { prisma } from "./prisma";
 
 let cronTask: ScheduledTask | null = null;
@@ -9,6 +10,7 @@ let initialized = false;
  * Initialize the backup scheduler.
  * - Checks if a backup was missed (last backup > 24h ago) and runs one immediately.
  * - Schedules a daily cron job at the configured time (default: 2:00 AM).
+ * - Retries any pending cloud uploads from previous sessions.
  */
 export async function initBackupScheduler(): Promise<void> {
   if (initialized) return;
@@ -22,6 +24,11 @@ export async function initBackupScheduler(): Promise<void> {
 
     // Schedule the recurring backup
     await scheduleBackup();
+
+    // Retry any pending cloud uploads (non-blocking)
+    uploadPendingBackups().catch((err) => {
+      console.error("[BackupScheduler] Failed to process pending uploads:", err);
+    });
 
     console.log("[BackupScheduler] Initialized successfully");
   } catch (err) {
@@ -108,6 +115,9 @@ async function scheduleBackup(): Promise<void> {
       try {
         await createLocalBackup("Automatic");
         await applyRetentionPolicy();
+
+        // Retry any pending cloud uploads after scheduled backup
+        await uploadPendingBackups();
       } catch (err) {
         console.error("[BackupScheduler] Scheduled backup failed:", err);
       }

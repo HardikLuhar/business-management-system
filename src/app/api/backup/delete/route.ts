@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { deleteBackupById } from "@/lib/backupService";
+import { prisma } from "@/lib/prisma";
+import { deleteBackupFromDrive } from "@/lib/googleDriveService";
 
 // DELETE - Delete a backup by ID (passed as query param)
 export async function DELETE(request: NextRequest) {
@@ -16,6 +18,15 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Invalid backup id" }, { status: 400 });
     }
 
+    // Check if backup has a cloud file and delete it from Drive first
+    const backup = await prisma.backupHistory.findUnique({ where: { id } });
+    if (backup?.cloudFileId) {
+      await deleteBackupFromDrive(backup.cloudFileId).catch((err) => {
+        console.error("[API/Backup/Delete] Failed to delete from Google Drive:", err);
+        // Don't fail the local delete if cloud delete fails
+      });
+    }
+
     const result = await deleteBackupById(id);
 
     if (!result.success) {
@@ -28,3 +39,4 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "Failed to delete backup" }, { status: 500 });
   }
 }
+

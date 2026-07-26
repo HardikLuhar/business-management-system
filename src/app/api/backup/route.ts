@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getBackupHistory, getBackupSettings, updateBackupSettings } from "@/lib/backupService";
 import { restartBackupScheduler } from "@/lib/cronService";
+import { isGoogleConfigured } from "@/lib/googleDriveService";
 
 // GET - Fetch backup history and settings
 export async function GET() {
@@ -33,6 +34,10 @@ export async function GET() {
         retainDailyCount: settings.retainDailyCount,
         retainMonthlyCount: settings.retainMonthlyCount,
         hasGoogleDriveToken: !!settings.googleDriveTokens,
+        googleConnected: settings.googleConnected,
+        connectedEmail: settings.connectedEmail,
+        googleDriveFolderId: settings.googleDriveFolderId,
+        isGoogleConfigured: isGoogleConfigured(),
       },
       nextBackup,
     });
@@ -70,6 +75,8 @@ export async function POST(request: Request) {
         backupTime: settings.backupTime,
         retainDailyCount: settings.retainDailyCount,
         retainMonthlyCount: settings.retainMonthlyCount,
+        googleConnected: settings.googleConnected,
+        connectedEmail: settings.connectedEmail,
       },
     });
   } catch (error) {
@@ -77,3 +84,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Failed to update settings" }, { status: 500 });
   }
 }
+

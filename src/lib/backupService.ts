@@ -3,6 +3,7 @@ import path from "path";
 import fs from "fs";
 import os from "os";
 import { prisma } from "./prisma";
+import { tryCloudUpload } from "./googleDriveService";
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 const APP_VERSION = "0.1.0";
@@ -133,7 +134,7 @@ async function _createZipBackup(
   const sizeBytes = stats.size;
 
   // Log to backup history
-  await prisma.backupHistory.create({
+  const historyRecord = await prisma.backupHistory.create({
     data: {
       filename,
       filepath,
@@ -145,6 +146,11 @@ async function _createZipBackup(
   });
 
   console.log(`[Backup] ${backupType} backup created: ${filename} (${(sizeBytes / 1024 / 1024).toFixed(2)} MB)`);
+
+  // Attempt cloud upload in background (non-blocking)
+  tryCloudUpload(historyRecord.id).catch((err) => {
+    console.error(`[Backup] Cloud upload failed for ${filename}:`, err);
+  });
 
   return { success: true, filename, filepath, sizeBytes };
 }
@@ -381,10 +387,71 @@ export async function updateBackupSettings(data: {
   retainMonthlyCount?: number;
   googleDriveTokens?: string | null;
   googleDriveFolderId?: string | null;
+  googleConnected?: boolean;
+  connectedEmail?: string | null;
 }) {
   return prisma.backupSettings.upsert({
     where: { id: 1 },
     update: data,
     create: { id: 1, ...data },
   });
+}
+
+// ─── Backup Status (for Dashboard Widget) ───────────────────────────────────────
+
+export async function getBackupStatus() {
+  const settings = await getBackupSettings();
+
+  // Last successful local backup
+  const lastLocal = await prisma.backupHistory.findFirst({
+    where: { status: "Success" },
+    orderBy: { backupDate: "desc" },
+  });
+
+  // Last successful cloud backup
+  const lastCloud = await prisma.backupHistory.findFirst({
+    where: { cloudStatus: "Uploaded" },
+    orderBy: { backupDate: "desc" },
+  });
+
+  // Pending uploads count
+  const pendingCount = await prisma.backupHistory.count({
+    where: { cloudStatus: "Pending" },
+  });
+
+  // Next backup time
+  let nextBackup: string | null = null;
+  if (settings.backupFrequency !== "manual") {
+    const [h, m] = (settings.backupTime || "02:00").split(":").map(Number);
+    const now = new Date();
+    const next = new Date(now);
+    next.setHours(h, m, 0, 0);
+    if (next <= now) {
+      next.setDate(next.getDate() + (settings.backupFrequency === "weekly" ? 7 : 1));
+    }
+    nextBackup = next.toISOString();
+  }
+
+  return {
+    local: lastLocal
+      ? {
+          status: "Success" as const,
+          date: lastLocal.backupDate.toISOString(),
+          filename: lastLocal.filename,
+          sizeBytes: lastLocal.sizeBytes,
+        }
+      : null,
+    cloud: lastCloud
+      ? {
+          status: "Uploaded" as const,
+          date: lastCloud.backupDate.toISOString(),
+          filename: lastCloud.filename,
+        }
+      : null,
+    cloudEnabled: settings.cloudEnabled,
+    googleConnected: settings.googleConnected,
+    pendingUploads: pendingCount,
+    nextBackup,
+    backupFrequency: settings.backupFrequency,
+  };
 }

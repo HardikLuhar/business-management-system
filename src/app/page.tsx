@@ -12,6 +12,12 @@ import {
   TrendingDown,
   Receipt,
   Wallet,
+  Shield,
+  Cloud,
+  CloudOff,
+  CloudUpload,
+  HardDrive,
+  CheckCircle2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -26,6 +32,16 @@ interface Stats {
     totalExpense: number;
     netAmount: number;
   };
+}
+
+interface BackupStatus {
+  local: { status: string; date: string; filename: string; sizeBytes: number } | null;
+  cloud: { status: string; date: string; filename: string } | null;
+  cloudEnabled: boolean;
+  googleConnected: boolean;
+  pendingUploads: number;
+  nextBackup: string | null;
+  backupFrequency: string;
 }
 
 function formatCurrency(n: number): string {
@@ -105,6 +121,7 @@ export default function DashboardPage() {
     cashBookToday: { totalIncome: 0, totalExpense: 0, netAmount: 0 },
   });
   const [companyName, setCompanyName] = useState("Your Business");
+  const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null);
 
   useEffect(() => {
     fetch("/api/stats")
@@ -116,6 +133,10 @@ export default function DashboardPage() {
       .then((data) => {
         if (data.companyName) setCompanyName(data.companyName);
       })
+      .catch(() => {});
+    fetch("/api/backup/status")
+      .then((res) => res.json())
+      .then((data) => setBackupStatus(data))
       .catch(() => {});
   }, []);
 
@@ -194,6 +215,97 @@ export default function DashboardPage() {
           </div>
         </div>
       </Link>
+
+      {/* Backup Status Widget */}
+      {backupStatus && (
+        <Link href="/settings" className="block mb-10 group">
+          <div className="glass-card p-5 relative overflow-hidden transition-all duration-300 hover:border-brand-500/40 hover:shadow-lg hover:shadow-brand-500/5" style={{ transform: "none" }}>
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-500 via-purple-400 to-sky-400" />
+            <div className="flex items-center gap-2 mb-4">
+              <Shield size={18} className="text-brand-400" />
+              <h3 className="text-sm font-semibold text-white">Backup Status</h3>
+              <ArrowRight size={14} className="text-surface-300 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <div className="grid grid-cols-3 gap-6">
+              {/* Local */}
+              <div>
+                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <HardDrive size={12} className="text-green-400" /> Local Backup
+                </span>
+                {backupStatus.local ? (
+                  <div className="mt-1">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 size={14} className="text-green-400" />
+                      <span className="text-green-400 font-semibold text-sm">Success</span>
+                    </div>
+                    <p className="text-surface-200 text-xs mt-0.5">
+                      {new Date(backupStatus.local.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                      {" · "}
+                      {new Date(backupStatus.local.date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-surface-300 text-sm mt-1">No backup</p>
+                )}
+              </div>
+
+              {/* Cloud */}
+              <div>
+                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <Cloud size={12} className="text-sky-400" /> Cloud Backup
+                </span>
+                {!backupStatus.cloudEnabled ? (
+                  <p className="text-surface-300 text-sm mt-1">Not enabled</p>
+                ) : !backupStatus.googleConnected ? (
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <CloudOff size={14} className="text-surface-300" />
+                    <span className="text-surface-300 text-sm">Not connected</span>
+                  </div>
+                ) : backupStatus.cloud ? (
+                  <div className="mt-1">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 size={14} className="text-sky-400" />
+                      <span className="text-sky-400 font-semibold text-sm">Uploaded</span>
+                    </div>
+                    <p className="text-surface-200 text-xs mt-0.5">
+                      {new Date(backupStatus.cloud.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                      {" · "}
+                      {new Date(backupStatus.cloud.date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                    </p>
+                  </div>
+                ) : backupStatus.pendingUploads > 0 ? (
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <CloudUpload size={14} className="text-amber-400" />
+                    <span className="text-amber-400 font-semibold text-sm">{backupStatus.pendingUploads} Pending</span>
+                  </div>
+                ) : (
+                  <p className="text-surface-300 text-sm mt-1">No uploads</p>
+                )}
+              </div>
+
+              {/* Next Backup */}
+              <div>
+                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <Shield size={12} className="text-brand-400" /> Next Backup
+                </span>
+                {backupStatus.nextBackup ? (
+                  <div className="mt-1">
+                    <p className="text-white font-semibold text-sm">
+                      {new Date(backupStatus.nextBackup).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                    </p>
+                    <p className="text-surface-200 text-xs mt-0.5">
+                      {new Date(backupStatus.nextBackup).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                      {" · "}{backupStatus.backupFrequency}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-surface-300 text-sm mt-1">Manual only</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </Link>
+      )}
 
       {/* Main Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

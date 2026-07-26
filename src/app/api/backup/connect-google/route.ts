@@ -1,0 +1,25 @@
+import { NextResponse } from "next/server";
+import { getAuthUrl, isGoogleConfigured } from "@/lib/googleDriveService";
+
+// POST - Returns the Google OAuth authorization URL
+export async function POST() {
+  try {
+    if (!isGoogleConfigured()) {
+      return NextResponse.json(
+        {
+          error: "Google OAuth credentials not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env",
+        },
+        { status: 400 }
+      );
+    }
+
+    const authUrl = getAuthUrl();
+    return NextResponse.json({ authUrl });
+  } catch (error) {
+    console.error("[API/Backup/ConnectGoogle] Error:", error);
+    return NextResponse.json(
+      { error: "Failed to generate Google authorization URL" },
+      { status: 500 }
+    );
+  }
+}
