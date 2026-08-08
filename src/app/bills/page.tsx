@@ -38,9 +38,13 @@ export default function BillsPage() {
       if (search) params.set("search", search);
       const res = await fetch(`/api/bills?${params}`);
       const data = await res.json();
-      setBills(data);
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to fetch");
+      }
+      setBills(Array.isArray(data) ? data : []);
     } catch {
       showToast("Failed to load bills", "error");
+      setBills([]);
     }
     setLoading(false);
   }, [search, showToast]);

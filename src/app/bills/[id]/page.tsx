@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
 import { BillPreview } from "@/components/BillPreview";
+import { billPrintStyles } from "@/lib/printStyles";
 import Link from "next/link";
 
 interface BillItemDetail {
@@ -80,6 +81,7 @@ export default function BillDetailPage({
         <style>
           body { margin: 0; padding: 20px; font-family: 'Inter', sans-serif; }
           * { box-sizing: border-box; }
+          ${billPrintStyles}
         </style>
       </head>
       <body>${printContent.innerHTML}</body>
@@ -127,6 +129,7 @@ export default function BillDetailPage({
         image: { type: "jpeg", quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true },
         jsPDF: { unit: "in", format: "a4", orientation: "portrait" },
+        pagebreak: { mode: ["avoid-all", "css", "legacy"] },
       };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (window as any).html2pdf().set(opt).from(printContent).save();

@@ -1,5 +1,7 @@
 "use client";
 
+import { quotationPrintStyles } from "@/lib/printStyles";
+
 interface SelectedItem {
   foodItemId: number;
   gujaratiName: string;
@@ -100,14 +102,20 @@ export function QuotationPreview(props: QuotationPreviewProps) {
     });
   });
 
+  // Max items per chunk for session overflow
+  const ITEMS_PER_CHUNK = 25;
+  const SESSION_OVERFLOW_THRESHOLD = 30;
+
   return (
     <div
       id="quotation-preview"
       className="rounded-2xl shadow-2xl overflow-hidden max-w-[800px] mx-auto"
       style={{ fontFamily: "'Inter', 'Segoe UI', sans-serif", backgroundColor: '#ffffff', color: '#111827' }}
     >
+      {/* Print CSS for page-break control */}
+      <style dangerouslySetInnerHTML={{ __html: quotationPrintStyles }} />
       {/* Header */}
-      <div className="px-8 py-6" style={{ background: 'linear-gradient(to right, #be123c, #f43f5e)', color: '#ffffff' }}>
+      <div className="quotation-header px-8 py-6" style={{ background: 'linear-gradient(to right, #be123c, #f43f5e)', color: '#ffffff' }}>
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold">{companySettings.companyName || "My Company"}</h1>
@@ -125,7 +133,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       </div>
 
       {/* Quotation Title */}
-      <div className="text-center py-4 border-b-2" style={{ borderColor: '#ffe4e6' }}>
+      <div className="quotation-title text-center py-4 border-b-2" style={{ borderColor: '#ffe4e6' }}>
         <h2 className="text-xl font-bold tracking-wider uppercase" style={{ color: '#be123c' }}>Quotation</h2>
         {quotationNumber && (
           <p className="text-base mt-1" style={{ color: '#6b7280' }}>#{quotationNumber}</p>
@@ -136,7 +144,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       </div>
 
       {/* Client & Event Info */}
-      <div className="grid grid-cols-2 gap-6 px-8 py-5 border-b" style={{ borderColor: '#f3f4f6' }}>
+      <div className="quotation-client-event grid grid-cols-2 gap-6 px-8 py-5 border-b" style={{ borderColor: '#f3f4f6' }}>
         <div>
           <h3 className="text-sm font-semibold uppercase tracking-wider mb-2" style={{ color: '#9ca3af' }}>Client Details</h3>
           <p className="text-base font-semibold" style={{ color: '#111827' }}>{clientName}</p>
@@ -156,9 +164,11 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       </div>
 
       {/* Per-Session Blocks */}
-      {quotationType !== "Decoration Only" && allSessions.map(({ date, session }, idx) => (
-        <div key={idx} className="px-8 py-5 border-b" style={{ borderColor: '#f3f4f6' }}>
-          {/* Session Header Bar */}
+      {quotationType !== "Decoration Only" && allSessions.map(({ date, session }, idx) => {
+        const isOverflow = session.items.length > SESSION_OVERFLOW_THRESHOLD;
+
+        // Build the session header JSX (reused for continuation headers)
+        const renderSessionHeader = (continued: boolean) => (
           <div className="flex items-center gap-4 mb-4 rounded-xl px-4 py-3" style={{ backgroundColor: '#fff1f2' }}>
             <div className="flex-1 flex items-center gap-6 text-base">
               <div>
@@ -167,7 +177,9 @@ export function QuotationPreview(props: QuotationPreviewProps) {
               </div>
               <div>
                 <span className="text-sm uppercase" style={{ color: '#6b7280' }}>Time</span>
-                <p className="font-semibold" style={{ color: '#1f2937' }}>{session.time}</p>
+                <p className="font-semibold" style={{ color: '#1f2937' }}>
+                  {session.time}{continued ? " (Continued)" : ""}
+                </p>
               </div>
               <div>
                 <span className="text-sm uppercase" style={{ color: '#6b7280' }}>Persons</span>
@@ -179,40 +191,96 @@ export function QuotationPreview(props: QuotationPreviewProps) {
               </div>
             </div>
           </div>
- 
-          {/* Session Menu Items */}
-          {session.items.length > 0 && (
-            <div className="ml-2">
-              {(() => {
-                const grouped: Record<string, SelectedItem[]> = {};
-                session.items.forEach((item) => {
-                  if (!grouped[item.categoryName]) grouped[item.categoryName] = [];
-                  grouped[item.categoryName].push(item);
-                });
-                return Object.entries(grouped).map(([category, items]) => (
-                  <div key={category} className="mb-3">
-                    <h4 className="text-base font-bold uppercase tracking-wider mb-1.5" style={{ color: '#e11d48' }}>{category}</h4>
-                    <div className="grid grid-cols-2 gap-x-8 gap-y-1">
-                      {items.map((item, i) => (
-                        <div key={item.foodItemId} className="flex items-start gap-2 text-lg">
-                          <span className="text-base mt-0.5" style={{ color: '#9ca3af' }}>{i + 1}.</span>
-                          <span style={{ color: '#1f2937' }}>{item.gujaratiName}</span>
-                        </div>
-                      ))}
+        );
+
+        // Group items by category
+        const grouped: Record<string, SelectedItem[]> = {};
+        session.items.forEach((item) => {
+          if (!grouped[item.categoryName]) grouped[item.categoryName] = [];
+          grouped[item.categoryName].push(item);
+        });
+
+        if (!isOverflow) {
+          // Normal session — keep everything together, prevent page breaks inside
+          return (
+            <div key={idx} className="quotation-session-block px-8 py-5 border-b" style={{ borderColor: '#f3f4f6' }}>
+              {renderSessionHeader(false)}
+              {session.items.length > 0 && (
+                <div className="ml-2">
+                  {Object.entries(grouped).map(([category, items]) => (
+                    <div key={category} className="mb-3">
+                      <h4 className="text-base font-bold uppercase tracking-wider mb-1.5" style={{ color: '#e11d48' }}>{category}</h4>
+                      <div className="grid grid-cols-2 gap-x-8 gap-y-1">
+                        {items.map((item, i) => (
+                          <div key={item.foodItemId + '-' + i} className="flex items-start gap-2 text-lg">
+                            <span className="text-base mt-0.5" style={{ color: '#9ca3af' }}>{i + 1}.</span>
+                            <span style={{ color: '#1f2937' }}>{item.gujaratiName}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ));
-              })()}
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      ))}
+          );
+        }
+
+        // Overflow session — split into chunks across pages with (Continued) headers
+        // Flatten all items with their category + original numbering per category
+        const flatItems: { item: SelectedItem; category: string; indexInCategory: number }[] = [];
+        Object.entries(grouped).forEach(([category, items]) => {
+          items.forEach((item, i) => {
+            flatItems.push({ item, category, indexInCategory: i + 1 });
+          });
+        });
+
+        // Split flat items into chunks
+        const chunks: typeof flatItems[] = [];
+        for (let i = 0; i < flatItems.length; i += ITEMS_PER_CHUNK) {
+          chunks.push(flatItems.slice(i, i + ITEMS_PER_CHUNK));
+        }
+
+        return (
+          <div key={idx} className="quotation-session-block session-overflow border-b" style={{ borderColor: '#f3f4f6' }}>
+            {chunks.map((chunk, chunkIdx) => {
+              // Group chunk items by category for display
+              const chunkGrouped: Record<string, { item: SelectedItem; indexInCategory: number }[]> = {};
+              chunk.forEach((entry) => {
+                if (!chunkGrouped[entry.category]) chunkGrouped[entry.category] = [];
+                chunkGrouped[entry.category].push(entry);
+              });
+
+              return (
+                <div key={chunkIdx} className="quotation-session-chunk px-8 py-5">
+                  {renderSessionHeader(chunkIdx > 0)}
+                  <div className="ml-2">
+                    {Object.entries(chunkGrouped).map(([category, entries]) => (
+                      <div key={category} className="mb-3">
+                        <h4 className="text-base font-bold uppercase tracking-wider mb-1.5" style={{ color: '#e11d48' }}>{category}</h4>
+                        <div className="grid grid-cols-2 gap-x-8 gap-y-1">
+                          {entries.map((entry) => (
+                            <div key={entry.item.foodItemId + '-' + entry.indexInCategory} className="flex items-start gap-2 text-lg">
+                              <span className="text-base mt-0.5" style={{ color: '#9ca3af' }}>{entry.indexInCategory}.</span>
+                              <span style={{ color: '#1f2937' }}>{entry.item.gujaratiName}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
  
       {/* Decoration Items Table (Always shown regardless of showPricingTotal toggle) */}
       {parsedDecorationItems.length > 0 && (
-        <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
+        <div className="quotation-decoration-section px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
           <h3 className="text-base font-bold uppercase tracking-wider mb-3" style={{ color: '#1f2937' }}>Decoration / Arrangement</h3>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '15px' }}>
+          <table className="quotation-decoration-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '15px' }}>
             <thead>
               <tr style={{ borderBottom: '2px solid #e5e7eb' }}>
                 <th style={{ textAlign: 'left', padding: '6px 8px', color: '#6b7280', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase' }}>Item</th>
@@ -243,7 +311,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
  
       {/* Additional Charges */}
       {((decorationCharge > 0 && parsedDecorationItems.length === 0) || (quotationType !== "Decoration Only" && liveCounterCharge > 0) || otherCharges > 0) && (
-        <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
+        <div className="quotation-charges px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
           <h3 className="text-base font-bold uppercase tracking-wider mb-3" style={{ color: '#1f2937' }}>Additional Charges</h3>
           <div className="space-y-1.5 text-base">
             {decorationCharge > 0 && parsedDecorationItems.length === 0 && (
@@ -270,7 +338,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
  
       {/* Total (Dishes/Sessions Grand Total) */}
       {showPricingTotal && (
-        <div className="px-8 py-4 border-b" style={{ backgroundColor: 'rgba(255, 241, 242, 0.5)', borderColor: '#f3f4f6' }}>
+        <div className="quotation-total px-8 py-4 border-b" style={{ backgroundColor: 'rgba(255, 241, 242, 0.5)', borderColor: '#f3f4f6' }}>
           <div className="flex justify-between items-center">
             <span className="text-base font-bold uppercase tracking-wider" style={{ color: '#1f2937' }}>Grand Total</span>
             <span className="text-2xl font-bold" style={{ color: '#be123c' }}>₹{totalAmount.toLocaleString("en-IN")}</span>
@@ -280,7 +348,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
 
       {/* Extra Notes */}
       {extraNotes && (
-        <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
+        <div className="quotation-notes px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
           <h3 className="text-base font-bold uppercase tracking-wider mb-2" style={{ color: '#1f2937' }}>Notes</h3>
           <p className="text-base whitespace-pre-wrap" style={{ color: '#4b5563' }}>{extraNotes}</p>
         </div>
@@ -288,7 +356,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
 
       {/* Terms */}
       {terms && (
-        <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
+        <div className="quotation-terms px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
           <h3 className="text-base font-bold uppercase tracking-wider mb-2" style={{ color: '#1f2937' }}>Terms & Conditions</h3>
           <p className="text-sm whitespace-pre-wrap leading-relaxed" style={{ color: '#6b7280' }}>{terms}</p>
         </div>
@@ -296,7 +364,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
 
       {/* Footer */}
       {companySettings.footerText && (
-        <div className="px-8 py-4 text-center border-t" style={{ backgroundColor: '#f9fafb', borderColor: '#e5e7eb' }}>
+        <div className="quotation-footer px-8 py-4 text-center border-t" style={{ backgroundColor: '#f9fafb', borderColor: '#e5e7eb' }}>
           <p className="text-sm" style={{ color: '#6b7280' }}>{companySettings.footerText}</p>
         </div>
       )}

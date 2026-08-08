@@ -21,15 +21,21 @@ export async function GET(request: NextRequest) {
     const bills = await prisma.bill.findMany({
       where,
       include: {
-        items: {
-          orderBy: { orderIndex: "asc" },
+        _count: {
+          select: { items: true },
         },
       },
       orderBy: { [sortBy]: sortDir },
     });
 
-    return NextResponse.json(bills);
-  } catch {
+    const formattedBills = bills.map((bill) => ({
+      ...bill,
+      items: Array.from({ length: bill._count.items }, (_, i) => ({ id: i })),
+    }));
+
+    return NextResponse.json(formattedBills);
+  } catch (error) {
+    console.error("Failed to fetch bills:", error);
     return NextResponse.json({ error: "Failed to fetch bills" }, { status: 500 });
   }
 }

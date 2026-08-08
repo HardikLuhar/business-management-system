@@ -1,5 +1,7 @@
 "use client";
 
+import { billPrintStyles } from "@/lib/printStyles";
+
 interface BillItemData {
   description: string;
   quantity: number;
@@ -68,8 +70,11 @@ export function BillPreview(props: BillPreviewProps) {
         border: "1px solid #e5e7eb",
       }}
     >
+      {/* Print CSS for page-break control */}
+      <style dangerouslySetInnerHTML={{ __html: billPrintStyles }} />
       {/* ===== COMPANY HEADER ===== */}
       <div
+        className="bill-company-header"
         style={{
           padding: "28px 32px 20px",
           borderBottom: "3px solid #be123c",
@@ -119,6 +124,7 @@ export function BillPreview(props: BillPreviewProps) {
 
       {/* ===== INVOICE TITLE BAR ===== */}
       <div
+        className="bill-title-bar"
         style={{
           backgroundColor: "#fef2f2",
           padding: "10px 32px",
@@ -142,6 +148,7 @@ export function BillPreview(props: BillPreviewProps) {
 
       {/* ===== BILL INFO + CUSTOMER DETAILS ===== */}
       <div
+        className="bill-info-customer"
         style={{
           display: "grid",
           gridTemplateColumns: "1fr 1fr",
@@ -204,6 +211,7 @@ export function BillPreview(props: BillPreviewProps) {
       {/* ===== ITEMS TABLE ===== */}
       <div style={{ padding: "0" }}>
         <table
+          className="bill-items-table"
           style={{
             width: "100%",
             borderCollapse: "collapse",
@@ -321,6 +329,7 @@ export function BillPreview(props: BillPreviewProps) {
 
       {/* ===== TOTALS SECTION ===== */}
       <div
+        className="bill-totals-section"
         style={{
           borderTop: "2px solid #d1d5db",
           padding: "16px 32px",
@@ -421,6 +430,7 @@ export function BillPreview(props: BillPreviewProps) {
       {/* ===== AMOUNT IN WORDS ===== */}
       {amountInWords && (
         <div
+          className="bill-amount-words"
           style={{
             padding: "12px 32px",
             backgroundColor: "#fef2f2",
@@ -436,6 +446,7 @@ export function BillPreview(props: BillPreviewProps) {
 
       {/* ===== FOOTER: Bank Details (60%) + Signature (40%) ===== */}
       <div
+        className="bill-footer-section"
         style={{
           display: "grid",
           gridTemplateColumns: "60% 40%",
@@ -563,6 +574,7 @@ export function BillPreview(props: BillPreviewProps) {
       {/* ===== COMPANY FOOTER ===== */}
       {companySettings.footerText && (
         <div
+          className="bill-company-footer"
           style={{
             padding: "10px 32px",
             textAlign: "center",
