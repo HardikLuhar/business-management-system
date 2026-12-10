@@ -2,10 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Save, Upload, Building2, Phone, FileText, X, Landmark, PenLine, QrCode, ShieldCheck, KeyRound, Languages } from "lucide-react";
+import { Save, Upload, Building2, Phone, FileText, X, Landmark, PenLine, QrCode, ShieldCheck, KeyRound } from "lucide-react";
 import { useToast } from "@/components/Toast";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
-import { useGujaratiTyping } from "@/components/GujaratiTypingContext";
 import Image from "next/image";
 import BackupRestore from "@/components/BackupRestore";
 
@@ -27,13 +25,11 @@ interface SettingsForm {
   signatureImage: string | null;
   paymentQrCode: string | null;
   paymentInstructions: string;
-  gujaratiTyping: boolean;
 }
 
 export default function SettingsPage() {
-  const { register, handleSubmit, reset, setValue, watch, getValues } = useForm<SettingsForm>();
+  const { register, handleSubmit, reset, setValue, watch } = useForm<SettingsForm>();
   const { showToast } = useToast();
-  const { setGujaratiTypingEnabled } = useGujaratiTyping();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [secUsername, setSecUsername] = useState("");
@@ -43,7 +39,6 @@ export default function SettingsPage() {
   const logo = watch("logo");
   const signatureImage = watch("signatureImage");
   const paymentQrCode = watch("paymentQrCode");
-  const gujaratiTyping = watch("gujaratiTyping");
 
   useEffect(() => {
     fetch("/api/settings")
@@ -67,7 +62,6 @@ export default function SettingsPage() {
           signatureImage: data.signatureImage || null,
           paymentQrCode: data.paymentQrCode || null,
           paymentInstructions: data.paymentInstructions || "",
-          gujaratiTyping: Boolean(data.gujaratiTyping),
         });
         setLoading(false);
       })
@@ -83,7 +77,6 @@ export default function SettingsPage() {
         body: JSON.stringify(data),
       });
       if (res.ok) {
-        setGujaratiTypingEnabled(Boolean(data.gujaratiTyping));
         showToast("Settings saved successfully!");
       } else {
         showToast("Failed to save settings", "error");
@@ -188,9 +181,8 @@ export default function SettingsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="md:col-span-2">
               <label className="form-label">Company Name</label>
-              <GujaratiTextInput
-                value={watch("companyName") || ""}
-                onValueChange={(val) => setValue("companyName", val, { shouldDirty: true })}
+              <input
+                {...register("companyName")}
                 className="form-input"
                 placeholder="Enter company name"
               />
@@ -231,10 +223,8 @@ export default function SettingsPage() {
 
             <div className="md:col-span-2">
               <label className="form-label">Address</label>
-              <GujaratiTextInput
-                as="textarea"
-                value={watch("address") || ""}
-                onValueChange={(val) => setValue("address", val, { shouldDirty: true })}
+              <textarea
+                {...register("address")}
                 className="form-textarea"
                 placeholder="Enter company address"
                 rows={2}
@@ -422,10 +412,8 @@ export default function SettingsPage() {
 
             <div>
               <label className="form-label">Payment Instructions</label>
-              <GujaratiTextInput
-                as="textarea"
-                value={watch("paymentInstructions") || ""}
-                onValueChange={(val) => setValue("paymentInstructions", val, { shouldDirty: true })}
+              <textarea
+                {...register("paymentInstructions")}
                 className="form-textarea"
                 placeholder="e.g. Please scan the QR code or use bank details to make payment. Send screenshot once paid."
                 rows={3}
@@ -444,77 +432,21 @@ export default function SettingsPage() {
           <div className="space-y-5">
             <div>
               <label className="form-label">Footer Text</label>
-              <GujaratiTextInput
-                value={watch("footerText") || ""}
-                onValueChange={(val) => setValue("footerText", val, { shouldDirty: true })}
+              <input
+                {...register("footerText")}
                 className="form-input"
                 placeholder="Text displayed at the bottom of quotations"
               />
             </div>
             <div>
               <label className="form-label">Terms & Conditions</label>
-              <GujaratiTextInput
-                as="textarea"
-                value={watch("terms") || ""}
-                onValueChange={(val) => setValue("terms", val, { shouldDirty: true })}
+              <textarea
+                {...register("terms")}
                 className="form-textarea"
                 placeholder="Default terms and conditions for quotations"
                 rows={6}
               />
             </div>
-          </div>
-        </div>
-
-        {/* Typing Preferences Card */}
-        <div className="glass-card p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Languages size={18} className="text-brand-400" />
-            <h2 className="text-base font-semibold text-white">Typing Preferences</h2>
-          </div>
-
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-white">English to Gujarati typing</p>
-              <p className="text-xs text-surface-200 mt-1">
-                Show phonetic Gujarati suggestions below quotation free-text fields (e.g. typing &quot;kem cho&quot; suggests &quot;કેમ છો&quot;). Normal typing always works when off or offline.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(gujaratiTyping)}
-              aria-label="English to Gujarati typing"
-              onClick={async () => {
-                const next = !gujaratiTyping;
-                setValue("gujaratiTyping", next, { shouldDirty: true });
-                setGujaratiTypingEnabled(next);
-                try {
-                  const res = await fetch("/api/settings", {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ ...getValues(), gujaratiTyping: next }),
-                  });
-                  if (res.ok) {
-                    showToast(
-                      next
-                        ? "English to Gujarati typing turned ON"
-                        : "English to Gujarati typing turned OFF"
-                    );
-                  }
-                } catch {
-                  // Form Save button can still persist later if offline
-                }
-              }}
-              className={`w-12 h-6 rounded-full transition-all relative shrink-0 ${
-                gujaratiTyping ? "bg-brand-500" : "bg-surface-500"
-              }`}
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white absolute top-0.5 transition-all ${
-                  gujaratiTyping ? "left-6" : "left-0.5"
-                }`}
-              />
-            </button>
           </div>
         </div>
 

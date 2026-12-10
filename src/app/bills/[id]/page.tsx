@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
 import { BillPreview } from "@/components/BillPreview";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 import { buildBillWhatsAppMessage, openWhatsAppShare } from "@/lib/whatsapp";
 import { downloadElementAsPdf, printElementById } from "@/lib/printAndPdf";
 import Link from "next/link";
@@ -253,14 +252,14 @@ export default function BillDetailPage({
       children.push(new Paragraph({ children: [] }));
 
       children.push(new Paragraph({ children: [new TextRun({ text: `Total Amount: ₹${bill.totalAmount.toLocaleString("en-IN")}`, bold: true, size: 22 })], alignment: AlignmentType.RIGHT }));
-      if (bill.lessAdvance > 0) {
-        children.push(new Paragraph({ children: [new TextRun({ text: `Less Advance: ₹${bill.lessAdvance.toLocaleString("en-IN")}`, size: 22 })], alignment: AlignmentType.RIGHT }));
-        children.push(new Paragraph({ children: [new TextRun({ text: `Balance: ₹${bill.balanceAmount.toLocaleString("en-IN")}`, size: 22 })], alignment: AlignmentType.RIGHT }));
-      }
-      if (bill.gstEnabled && bill.gstPercent > 0) {
+      if (bill.gstEnabled && (bill.gstPercent > 0 || bill.gstAmount > 0)) {
         children.push(new Paragraph({ children: [new TextRun({ text: `GST (${bill.gstPercent}%): ₹${bill.gstAmount.toLocaleString("en-IN")}`, size: 22 })], alignment: AlignmentType.RIGHT }));
       }
-      children.push(new Paragraph({ children: [new TextRun({ text: `${bill.gstEnabled ? "Final Amount" : "Grand Total"}: ₹${bill.finalAmount.toLocaleString("en-IN")}`, bold: true, size: 28, color: "B91C3C" })], alignment: AlignmentType.RIGHT }));
+      children.push(new Paragraph({ children: [new TextRun({ text: `Final Amount: ₹${bill.finalAmount.toLocaleString("en-IN")}`, bold: true, size: 24 })], alignment: AlignmentType.RIGHT }));
+      if (bill.lessAdvance > 0) {
+        children.push(new Paragraph({ children: [new TextRun({ text: `Less Advance: ₹${bill.lessAdvance.toLocaleString("en-IN")}`, size: 22 })], alignment: AlignmentType.RIGHT }));
+      }
+      children.push(new Paragraph({ children: [new TextRun({ text: `Balance Due: ₹${bill.balanceAmount.toLocaleString("en-IN")}`, bold: true, size: 28, color: "B91C3C" })], alignment: AlignmentType.RIGHT }));
       children.push(new Paragraph({ children: [] }));
       children.push(new Paragraph({ children: [new TextRun({ text: "Amount in Words: ", bold: true, size: 20 }), new TextRun({ text: bill.amountInWords, italics: true, size: 20 })] }));
       children.push(new Paragraph({ children: [] }));
@@ -328,6 +327,14 @@ export default function BillDetailPage({
     const amt = parseFloat(paymentAmount);
     if (!amt || amt <= 0) {
       showToast("Enter a valid payment amount", "error");
+      return;
+    }
+    const currentPending = bill?.pendingAmount ?? bill?.finalAmount ?? 0;
+    if (amt > currentPending) {
+      showToast(
+        `Payment amount (₹${amt.toLocaleString("en-IN")}) exceeds pending due (₹${currentPending.toLocaleString("en-IN")}).`,
+        "error"
+      );
       return;
     }
     setSavingPayment(true);
@@ -504,6 +511,12 @@ export default function BillDetailPage({
             <p className="text-xl font-bold text-emerald-400 mt-1 tabular-nums">
               ₹{paidAmount.toLocaleString("en-IN")}
             </p>
+            {bill.lessAdvance > 0 && (
+              <p className="text-[11px] text-surface-300 mt-0.5">
+                Advance ₹{bill.lessAdvance.toLocaleString("en-IN")} + Payments ₹
+                {Math.max(0, paidAmount - bill.lessAdvance).toLocaleString("en-IN")}
+              </p>
+            )}
           </div>
           <div className="rounded-xl p-4 bg-surface-800/60 border border-surface-500/20">
             <span className="text-xs text-surface-200 uppercase">Pending Due</span>
@@ -562,11 +575,11 @@ export default function BillDetailPage({
               </div>
               <div>
                 <label className="form-label text-xs">Notes</label>
-                <GujaratiTextInput
+                <input
                   className="form-input py-1.5 text-sm"
                   placeholder="Optional"
                   value={paymentNotes}
-                  onValueChange={setPaymentNotes}
+                  onChange={(e) => setPaymentNotes(e.target.value)}
                 />
               </div>
             </div>

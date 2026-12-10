@@ -32,6 +32,16 @@ export async function POST(
       return NextResponse.json({ error: "Quotation not found" }, { status: 404 });
     }
 
+    // If a non-deleted bill already exists for this quotation, return it without creating another
+    const existingBill = await prisma.bill.findFirst({
+      where: { quotationId: quotation.id, deletedAt: null },
+      include: { items: { orderBy: { orderIndex: "asc" } } },
+      orderBy: { id: "asc" },
+    });
+    if (existingBill) {
+      return NextResponse.json({ bill: existingBill, alreadyExists: true }, { status: 200 });
+    }
+
     // Generate unique bill number based on quotation number
     const baseBillNumber = `INV-${quotation.quotationNumber}`;
     let billNumber = baseBillNumber;

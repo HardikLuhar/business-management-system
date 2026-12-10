@@ -32,13 +32,15 @@ function readBar(field: Field): Bar | null {
   const match = field.value.slice(0, end).match(/[A-Za-z]+(?:[ \t]+[A-Za-z]+)*[ \t]*$/);
   if (!match) return null;
   const box = field.getBoundingClientRect();
+  const clampedTop = Math.max(8, Math.min(box.bottom + 4, window.innerHeight - 52));
+  const clampedLeft = Math.max(8, Math.min(box.left, window.innerWidth - 320));
   return {
     field,
     start: end - match[0].length,
     end,
     options: suggestGujarati(match[0]),
-    top: box.bottom + 4,
-    left: box.left,
+    top: clampedTop,
+    left: clampedLeft,
   };
 }
 
@@ -76,6 +78,7 @@ export function GujaratiTyping() {
     Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(field, next);
     field.dispatchEvent(new Event("input", { bubbles: true }));
     const cursor = start + option.length + 1;
+    field.focus();
     field.setSelectionRange(cursor, cursor);
     setBar(null);
   }

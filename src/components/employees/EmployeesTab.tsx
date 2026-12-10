@@ -17,7 +17,6 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { Employee, formatCurrency, formatDisplayDate, toDateStr } from "./types";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 
 interface EmployeesTabProps {
   showToast: (message: string, type: "success" | "error") => void;
@@ -167,14 +166,16 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
       <div className="glass-card p-4" style={{ transform: "none" }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <GujaratiTextInput
-              wrapperClassName="relative"
-              leadingIcon={<Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-200" />}
-              value={search}
-              onValueChange={setSearch}
-              className="form-input !pl-9 !w-[220px] !rounded-lg !py-2 !text-sm"
-              placeholder="Search employees…"
-            />
+            <div className="relative">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-200" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="form-input !pl-9 !w-[220px] !rounded-lg !py-2 !text-sm"
+                placeholder="Search employees…"
+              />
+            </div>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -214,9 +215,9 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
                 <Users size={13} className="text-brand-400" />
                 Name *
               </label>
-              <GujaratiTextInput
+              <input
                 value={form.name}
-                onValueChange={(val) => setForm((p) => ({ ...p, name: val }))}
+                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                 className="form-input !rounded-lg !py-2.5"
                 placeholder="Employee name"
               />
@@ -238,9 +239,9 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
                 <MapPin size={13} className="text-brand-400" />
                 Address
               </label>
-              <GujaratiTextInput
+              <input
                 value={form.address}
-                onValueChange={(val) => setForm((p) => ({ ...p, address: val }))}
+                onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))}
                 className="form-input !rounded-lg !py-2.5"
                 placeholder="Address"
               />

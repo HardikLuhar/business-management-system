@@ -15,7 +15,6 @@ import {
   Loader2,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 import { useRouter } from "next/navigation";
 
 interface SessionSummary {
@@ -88,7 +87,7 @@ export default function QuotationsPage() {
     try {
       const res = await fetch(`/api/quotations/${id}/convert-to-bill`, { method: "POST" });
       const text = await res.text();
-      let data: { bill?: { id: number; billNumber: string }; error?: string } = {};
+      let data: { bill?: { id: number; billNumber: string }; alreadyExists?: boolean; error?: string } = {};
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
@@ -97,8 +96,13 @@ export default function QuotationsPage() {
       if (!res.ok || !data.bill?.id) {
         throw new Error(data.error || "Failed to convert to bill");
       }
-      showToast(`Bill ${data.bill.billNumber} created!`);
-      router.push(`/bills/${data.bill.id}`);
+      if (data.alreadyExists) {
+        showToast(`Bill ${data.bill.billNumber} already exists. Opening existing bill.`);
+        router.push(`/bills/${data.bill.id}`);
+      } else {
+        showToast(`Bill ${data.bill.billNumber} created! Please check GST settings.`);
+        router.push(`/bills/${data.bill.id}/edit?fromConversion=1`);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to convert to bill", "error");
       setConvertingId(null);
@@ -207,14 +211,15 @@ export default function QuotationsPage() {
       </div>
 
       <div className="glass-card p-4 mb-6 flex items-center gap-4">
-        <GujaratiTextInput
-          wrapperClassName="relative flex-1"
-          leadingIcon={<Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300" />}
-          value={search}
-          onValueChange={setSearch}
-          className="form-input pl-10"
-          placeholder="Search by quotation number, client, or venue..."
-        />
+        <div className="relative flex-1">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="form-input pl-10"
+            placeholder="Search by quotation number, client, or venue..."
+          />
+        </div>
         <div className="relative">
           <Filter size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300" />
           <select

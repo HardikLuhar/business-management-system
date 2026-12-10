@@ -358,6 +358,42 @@ export function BillPreview(props: BillPreviewProps) {
               </span>
             </div>
 
+            {/* GST */}
+            {gstEnabled && (gstPercent > 0 || gstAmount > 0) && (
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  padding: "6px 0",
+                  fontSize: "14px",
+                }}
+              >
+                <span style={{ color: "#374151", fontWeight: 500 }}>GST ({gstPercent}%)</span>
+                <span style={{ color: "#111827", fontWeight: 600 }}>
+                  ₹{gstAmount.toLocaleString("en-IN")}
+                </span>
+              </div>
+            )}
+
+            {/* Final Amount */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                padding: "8px 0 6px",
+                borderTop: "1px solid #e5e7eb",
+                marginTop: "2px",
+                fontSize: "15px",
+              }}
+            >
+              <span style={{ color: "#111827", fontWeight: 700 }}>
+                Final Amount
+              </span>
+              <span style={{ color: "#111827", fontWeight: 700 }}>
+                ₹{finalAmount.toLocaleString("en-IN")}
+              </span>
+            </div>
+
             {/* Less Advance */}
             {lessAdvance > 0 && (
               <div
@@ -375,42 +411,7 @@ export function BillPreview(props: BillPreviewProps) {
               </div>
             )}
 
-            {/* Balance */}
-            {lessAdvance > 0 && (
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  padding: "6px 0",
-                  fontSize: "14px",
-                  borderTop: "1px solid #e5e7eb",
-                }}
-              >
-                <span style={{ color: "#374151", fontWeight: 500 }}>Balance Amount</span>
-                <span style={{ color: "#111827", fontWeight: 600 }}>
-                  ₹{balanceAmount.toLocaleString("en-IN")}
-                </span>
-              </div>
-            )}
-
-            {/* GST */}
-            {gstEnabled && gstPercent > 0 && (
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  padding: "6px 0",
-                  fontSize: "14px",
-                }}
-              >
-                <span style={{ color: "#374151", fontWeight: 500 }}>GST ({gstPercent}%)</span>
-                <span style={{ color: "#111827", fontWeight: 600 }}>
-                  ₹{gstAmount.toLocaleString("en-IN")}
-                </span>
-              </div>
-            )}
-
-            {/* Grand / Final Total */}
+            {/* Balance Due */}
             <div
               style={{
                 display: "flex",
@@ -422,10 +423,10 @@ export function BillPreview(props: BillPreviewProps) {
               }}
             >
               <span style={{ color: "#111827", fontWeight: 700 }}>
-                {gstEnabled ? "Final Amount" : "Grand Total"}
+                Balance Due
               </span>
               <span style={{ color: "#be123c", fontWeight: 800, fontSize: "19px" }}>
-                ₹{finalAmount.toLocaleString("en-IN")}
+                ₹{balanceAmount.toLocaleString("en-IN")}
               </span>
             </div>
           </div>

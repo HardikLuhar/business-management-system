@@ -12,11 +12,12 @@ import {
   IndianRupee,
   Printer,
   FileType,
+  AlertCircle,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
 import { useRouter } from "next/navigation";
 import { BillPreview } from "@/components/BillPreview";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
+import { calculateBillAmounts, roundCurrency } from "@/lib/billCalculations";
 import { numberToWords } from "@/lib/amountInWords";
 import { downloadElementAsPdf, printElementById } from "@/lib/printAndPdf";
 import Link from "next/link";
@@ -32,6 +33,7 @@ interface BillFormProps {
   mode: "create" | "edit";
   billId?: string;
   quotationId?: string;
+  fromConversion?: boolean;
 }
 
 const STEPS = [
@@ -41,7 +43,7 @@ const STEPS = [
   { id: 4, label: "Preview", icon: Eye },
 ];
 
-export function BillForm({ mode, billId, quotationId }: BillFormProps) {
+export function BillForm({ mode, billId, quotationId, fromConversion = false }: BillFormProps) {
   const router = useRouter();
   const { showToast } = useToast();
   const [step, setStep] = useState(1);
@@ -63,6 +65,7 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
   const [gstPercent, setGstPercent] = useState<number>(0);
   const [isDirectTotal, setIsDirectTotal] = useState(false);
   const [directTotal, setDirectTotal] = useState<number>(0);
+  const [recordedPaymentsTotal, setRecordedPaymentsTotal] = useState<number>(0);
   const [companySettings, setCompanySettings] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
@@ -91,6 +94,7 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
             gstEnabled?: boolean;
             gstPercent?: number;
             isDirectTotal?: boolean;
+            payments?: { amount: number }[];
             items?: BillItemRow[];
           };
           setBillNumber(bill.billNumber || "");
@@ -103,6 +107,9 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
           setGstPercent(bill.gstPercent || 0);
           setIsDirectTotal(Boolean(bill.isDirectTotal));
           setDirectTotal(bill.totalAmount || 0);
+          setRecordedPaymentsTotal(
+            roundCurrency((bill.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0))
+          );
           setItems(
             bill.items && bill.items.length > 0
               ? bill.items.map((item) => ({
@@ -215,10 +222,18 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
   }, [mode, billId, quotationId, showToast]);
 
   const itemsTotalAmount = items.reduce((sum, item) => sum + item.amount, 0);
-  const totalAmount = isDirectTotal ? directTotal : itemsTotalAmount;
-  const balanceAmount = totalAmount - lessAdvance;
-  const gstAmount = gstEnabled ? Math.round((balanceAmount * gstPercent) / 100) : 0;
-  const finalAmount = gstEnabled ? balanceAmount + gstAmount : balanceAmount;
+  const rawTotalAmount = isDirectTotal ? directTotal : itemsTotalAmount;
+  const {
+    totalAmount,
+    gstAmount,
+    finalAmount,
+    balanceAmount,
+  } = calculateBillAmounts({
+    totalAmount: rawTotalAmount,
+    gstEnabled,
+    gstPercent,
+    lessAdvance,
+  });
   const amountInWords = numberToWords(Math.round(finalAmount));
 
   const switchPricingMode = (direct: boolean) => {
@@ -259,13 +274,35 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
 
   const saveBill = async () => {
     if (!billNumber.trim()) {
-      showToast("Bill number is required", "error");
+      showToast("Bill number is required.", "error");
       setStep(1);
       return;
     }
     if (!customerName.trim()) {
-      showToast("Customer name is required", "error");
+      showToast("Customer name is required.", "error");
       setStep(1);
+      return;
+    }
+    if (lessAdvance < 0) {
+      showToast("Advance amount cannot be negative.", "error");
+      setStep(3);
+      return;
+    }
+    if (lessAdvance > finalAmount + 0.001) {
+      showToast(
+        `Advance amount (₹${lessAdvance.toLocaleString("en-IN")}) cannot exceed final amount (₹${finalAmount.toLocaleString("en-IN")}).`,
+        "error"
+      );
+      setStep(3);
+      return;
+    }
+    const coveredAmount = roundCurrency(lessAdvance + recordedPaymentsTotal);
+    if (mode === "edit" && finalAmount < coveredAmount - 0.001) {
+      showToast(
+        `Final amount (₹${finalAmount.toLocaleString("en-IN")}) cannot be less than advance plus recorded payments (₹${coveredAmount.toLocaleString("en-IN")}).`,
+        "error"
+      );
+      setStep(3);
       return;
     }
 
@@ -311,8 +348,12 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
         showToast(mode === "edit" ? "Bill updated successfully!" : "Bill created successfully!");
         router.push(mode === "edit" ? `/bills/${billId}` : `/bills/${saved.id}`);
       } else {
-        const data = await res.json();
-        showToast(data.error || "Failed to save bill", "error");
+        const data = await res.json().catch(() => ({}));
+        const msg = data.error || "Failed to save bill";
+        showToast(msg, "error");
+        if (res.status === 409 || String(msg).toLowerCase().includes("bill number")) {
+          setStep(1);
+        }
       }
     } catch {
       showToast("Failed to save bill", "error");
@@ -627,32 +668,7 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
         })
       );
 
-      if (lessAdvance > 0) {
-        children.push(
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: `Less Advance: ₹${lessAdvance.toLocaleString("en-IN")}`,
-                size: 22,
-              }),
-            ],
-            alignment: AlignmentType.RIGHT,
-          })
-        );
-        children.push(
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: `Balance: ₹${balanceAmount.toLocaleString("en-IN")}`,
-                size: 22,
-              }),
-            ],
-            alignment: AlignmentType.RIGHT,
-          })
-        );
-      }
-
-      if (gstEnabled && gstPercent > 0) {
+      if (gstEnabled && (gstPercent > 0 || gstAmount > 0)) {
         children.push(
           new Paragraph({
             children: [
@@ -670,9 +686,34 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
         new Paragraph({
           children: [
             new TextRun({
-              text: `${
-                gstEnabled ? "Final Amount" : "Grand Total"
-              }: ₹${finalAmount.toLocaleString("en-IN")}`,
+              text: `Final Amount: ₹${finalAmount.toLocaleString("en-IN")}`,
+              bold: true,
+              size: 24,
+            }),
+          ],
+          alignment: AlignmentType.RIGHT,
+        })
+      );
+
+      if (lessAdvance > 0) {
+        children.push(
+          new Paragraph({
+            children: [
+              new TextRun({
+                text: `Less Advance: ₹${lessAdvance.toLocaleString("en-IN")}`,
+                size: 22,
+              }),
+            ],
+            alignment: AlignmentType.RIGHT,
+          })
+        );
+      }
+
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: `Balance Due: ₹${balanceAmount.toLocaleString("en-IN")}`,
               bold: true,
               size: 28,
               color: "B91C3C",
@@ -769,6 +810,16 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
         </div>
       </div>
 
+      {/* Conversion reminder banner */}
+      {fromConversion && (
+        <div className="mb-6 rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 flex items-center gap-3 text-amber-200 text-sm">
+          <AlertCircle size={18} className="text-amber-400 shrink-0" />
+          <span>
+            Bill created from quotation. Please check <strong>GST settings</strong>, advance amount, and bill details before saving.
+          </span>
+        </div>
+      )}
+
       {/* Step Indicator */}
       <div className="flex items-center gap-2 mb-8 flex-wrap">
         {STEPS.map((s, i) => {
@@ -844,22 +895,21 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
                 <label className="form-label">
                   Client Name <span className="text-red-400">*</span>
                 </label>
-                <GujaratiTextInput
+                <input
                   className="form-input"
                   placeholder="Enter client name"
                   value={customerName}
-                  onValueChange={setCustomerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
                 />
               </div>
               <div>
                 <label className="form-label">Client Address</label>
-                <GujaratiTextInput
-                  as="textarea"
+                <textarea
                   className="form-textarea"
                   placeholder="Enter client address"
                   rows={2}
                   value={customerAddress}
-                  onValueChange={setCustomerAddress}
+                  onChange={(e) => setCustomerAddress(e.target.value)}
                 />
               </div>
             </div>
@@ -943,11 +993,11 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
                     <tr key={i}>
                       <td className="text-center text-surface-200">{i + 1}</td>
                       <td>
-                        <GujaratiTextInput
+                        <input
                           className="form-input"
                           placeholder="Item description"
                           value={item.description}
-                          onValueChange={(val) => updateItem(i, "description", val)}
+                          onChange={(e) => updateItem(i, "description", e.target.value)}
                         />
                       </td>
                       {!isDirectTotal && (
@@ -1060,25 +1110,6 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
                 </div>
               )}
 
-              <div>
-                <label className="form-label">Less Advance (₹)</label>
-                <input
-                  type="number"
-                  className="form-input"
-                  placeholder="0"
-                  value={lessAdvance || ""}
-                  min="0"
-                  onChange={(e) => setLessAdvance(parseFloat(e.target.value) || 0)}
-                />
-              </div>
-
-              <div className="flex justify-between items-center py-2 border-t border-surface-500/20">
-                <span className="text-surface-100 font-medium">Balance Amount</span>
-                <span className="text-lg font-bold text-white">
-                  ₹{balanceAmount.toLocaleString("en-IN")}
-                </span>
-              </div>
-
               <div className="pt-4 border-t border-surface-500/20">
                 <label className="flex items-center gap-3 cursor-pointer">
                   <input
@@ -1114,12 +1145,31 @@ export function BillForm({ mode, billId, quotationId }: BillFormProps) {
                 </div>
               )}
 
+              <div className="flex justify-between items-center py-2 border-t border-surface-500/20">
+                <span className="text-surface-100 font-semibold">Final Amount</span>
+                <span className="text-xl font-bold text-white">
+                  ₹{finalAmount.toLocaleString("en-IN")}
+                </span>
+              </div>
+
+              <div>
+                <label className="form-label">Less Advance (₹)</label>
+                <input
+                  type="number"
+                  className="form-input"
+                  placeholder="0"
+                  value={lessAdvance || ""}
+                  min="0"
+                  onChange={(e) => setLessAdvance(parseFloat(e.target.value) || 0)}
+                />
+              </div>
+
               <div className="flex justify-between items-center py-3 border-t-2 border-brand-500/30 mt-2">
                 <span className="text-white font-bold text-lg">
-                  {gstEnabled ? "Final Amount" : "Grand Total"}
+                  Balance Due
                 </span>
                 <span className="text-2xl font-bold text-brand-400">
-                  ₹{finalAmount.toLocaleString("en-IN")}
+                  ₹{balanceAmount.toLocaleString("en-IN")}
                 </span>
               </div>
 

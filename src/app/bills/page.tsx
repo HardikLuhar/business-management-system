@@ -12,7 +12,6 @@ import {
   Printer,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 
 interface BillListItem {
   id: number;
@@ -97,14 +96,15 @@ export default function BillsPage() {
 
       <div className="glass-card p-4 mb-6">
         <div className="flex items-center gap-4">
-          <GujaratiTextInput
-            wrapperClassName="relative flex-1"
-            leadingIcon={<Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-200" />}
-            className="form-input pl-9"
-            placeholder="Search by bill number or customer..."
-            value={search}
-            onValueChange={setSearch}
-          />
+          <div className="relative flex-1">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-200" />
+            <input
+              className="form-input pl-9"
+              placeholder="Search by bill number or customer..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/auditLog";
+import { computeBillDues, roundCurrency } from "@/lib/billCalculations";
 
 const ALLOWED_METHODS = ["Cash", "UPI", "Bank", "Cheque"];
 
@@ -12,17 +13,45 @@ export async function POST(
   try {
     const { id } = await params;
     const billId = parseInt(id, 10);
+    if (Number.isNaN(billId)) {
+      return NextResponse.json({ error: "Invalid bill ID" }, { status: 400 });
+    }
     const body = await request.json();
 
-    const bill = await prisma.bill.findUnique({ where: { id: billId } });
+    const bill = await prisma.bill.findUnique({
+      where: { id: billId },
+      include: {
+        payments: {
+          where: { deletedAt: null },
+          select: { amount: true },
+        },
+      },
+    });
     if (!bill || bill.deletedAt) {
       return NextResponse.json({ error: "Bill not found" }, { status: 404 });
     }
 
-    const amount = Number(body.amount);
-    if (!amount || amount <= 0) {
+    const amount = roundCurrency(Number(body.amount));
+    if (!Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json(
         { error: "Payment amount must be greater than zero" },
+        { status: 400 }
+      );
+    }
+
+    const dues = computeBillDues({
+      finalAmount: bill.finalAmount,
+      lessAdvance: bill.lessAdvance,
+      payments: bill.payments,
+    });
+
+    if (amount > dues.pendingAmount) {
+      return NextResponse.json(
+        {
+          error: `Payment amount (₹${amount.toLocaleString(
+            "en-IN"
+          )}) exceeds pending due (₹${dues.pendingAmount.toLocaleString("en-IN")}).`,
+        },
         { status: 400 }
       );
     }

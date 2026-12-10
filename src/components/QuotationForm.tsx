@@ -28,7 +28,6 @@ import {
 import { useToast } from "@/components/Toast";
 import { useRouter } from "next/navigation";
 import { QuotationPreview } from "@/components/QuotationPreview";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 import { downloadElementAsPdf, printElementById } from "@/lib/printAndPdf";
 
 interface SubCategory {
@@ -180,7 +179,6 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
 
   // Step 5: Preview
   const [companySettings, setCompanySettings] = useState<Record<string, string | null>>({});
-  const [gujaratiTypingEnabled, setGujaratiTypingEnabled] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -188,7 +186,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
       fetch("/api/food-items?activeOnly=true").then((r) => r.json()),
       fetch("/api/categories").then((r) => r.json()),
       fetch("/api/templates").then((r) => r.json()),
-      fetch("/api/settings", { cache: "no-store" }).then((r) => r.json()),
+      fetch("/api/settings").then((r) => r.json()),
     ];
     if (mode === "edit" && quotationId) {
       requests.push(fetch(`/api/quotations/${quotationId}`).then((r) => r.json()));
@@ -202,7 +200,6 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
         setTemplates(tmpls as MenuTemplate[]);
         const typedSettings = settings as Record<string, string | null>;
         setCompanySettings(typedSettings);
-        setGujaratiTypingEnabled(Boolean((settings as { gujaratiTyping?: boolean })?.gujaratiTyping));
 
         if (mode === "create") {
           if (typedSettings.terms) setTerms(typedSettings.terms);
@@ -977,17 +974,16 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                     <label className="form-label">
                       Client Name <span className="text-red-400">*</span>
                     </label>
-                    <GujaratiTextInput
-                      enabled={gujaratiTypingEnabled}
+                    <input
                       value={clientName}
-                      onValueChange={setClientName}
+                      onChange={(e) => setClientName(e.target.value)}
                       className="form-input"
                       placeholder="Enter client name"
                       onFocus={() => clientSuggestions.length > 0 && setShowSuggestions(true)}
                       onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                     />
                     {showSuggestions && (
-                      <div className="mt-1 bg-surface-700 border border-surface-500 rounded-xl shadow-xl max-h-48 overflow-y-auto">
+                      <div className="absolute z-10 top-full left-0 right-0 mt-1 bg-surface-700 border border-surface-500 rounded-xl shadow-xl max-h-48 overflow-y-auto">
                         {clientSuggestions.map((c) => (
                           <button
                             key={c.id}
@@ -1014,10 +1010,9 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
 
                 <div>
                   <label className="form-label">Event Venue</label>
-                  <GujaratiTextInput
-                    enabled={gujaratiTypingEnabled}
+                  <input
                     value={venue}
-                    onValueChange={setVenue}
+                    onChange={(e) => setVenue(e.target.value)}
                     className="form-input"
                     placeholder="e.g. Garden Hall, Royal Palace"
                   />
@@ -1025,11 +1020,9 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
 
                 <div>
                   <label className="form-label">Event Address</label>
-                  <GujaratiTextInput
-                    as="textarea"
-                    enabled={gujaratiTypingEnabled}
+                  <textarea
                     value={eventAddress}
-                    onValueChange={setEventAddress}
+                    onChange={(e) => setEventAddress(e.target.value)}
                     className="form-textarea"
                     placeholder="Full address of the event"
                     rows={2}
@@ -1057,10 +1050,9 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                   </div>
                   <div>
                     <label className="form-label">Special Notes</label>
-                    <GujaratiTextInput
-                      enabled={gujaratiTypingEnabled}
+                    <input
                       value={specialNotes}
-                      onValueChange={setSpecialNotes}
+                      onChange={(e) => setSpecialNotes(e.target.value)}
                       className="form-input"
                       placeholder="Any special requirements"
                     />
@@ -1143,12 +1135,10 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                   <div>
                     <label className="form-label">Custom Time</label>
                     <div className="flex gap-2">
-                      <GujaratiTextInput
-                        enabled={gujaratiTypingEnabled}
-                        wrapperClassName="relative flex-1 min-w-0"
+                      <input
                         value={customTimes[i] || ""}
-                        onValueChange={(val) => setCustomTimes({ ...customTimes, [i]: val })}
-                        className="form-input w-full"
+                        onChange={(e) => setCustomTimes({ ...customTimes, [i]: e.target.value })}
+                        className="form-input flex-1"
                         placeholder="e.g. 10:00 AM, 4:00 PM"
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && customTimes[i]?.trim()) {
@@ -1376,13 +1366,11 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                             {activeSessionData.session.items.length > 0 && (
                               <>
                                 {showSaveTemplate ? (
-                                  <div className="flex items-start gap-2">
-                                    <GujaratiTextInput
-                                      enabled={gujaratiTypingEnabled}
-                                      wrapperClassName="relative w-40"
+                                  <div className="flex items-center gap-2">
+                                    <input
                                       value={templateName}
-                                      onValueChange={setTemplateName}
-                                      className="form-input w-full text-xs"
+                                      onChange={(e) => setTemplateName(e.target.value)}
+                                      className="form-input w-40 text-xs"
                                       placeholder="Template name"
                                       autoFocus
                                       onKeyDown={(e) => e.key === "Enter" && saveTemplate()}
@@ -1407,38 +1395,35 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                           <div className="space-y-4">
-                            <GujaratiTextInput
-                              enabled={gujaratiTypingEnabled}
-                              leadingIcon={<Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300" />}
-                              value={menuSearch}
-                              onValueChange={setMenuSearch}
-                              className="form-input pl-10"
-                              placeholder="Search food items... (e.g. પનીર)"
-                            />
+                            <div className="relative">
+                              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300" />
+                              <input
+                                value={menuSearch}
+                                onChange={(e) => setMenuSearch(e.target.value)}
+                                className="form-input pl-10"
+                                placeholder="Search food items... (e.g. પનીર)"
+                              />
+                            </div>
 
                             <div className="glass-card p-3 border border-dashed border-amber-500/30 bg-amber-500/5">
                               <div className="flex items-center gap-2 mb-2">
                                 <PenLine size={14} className="text-amber-400" />
                                 <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider">Write Your Own Item</span>
                               </div>
-                              <div className="flex gap-2 items-start">
-                                <GujaratiTextInput
-                                  enabled={gujaratiTypingEnabled}
-                                  wrapperClassName="relative flex-1 min-w-0"
+                              <div className="flex gap-2">
+                                <input
                                   value={customItemName}
-                                  onValueChange={setCustomItemName}
-                                  className="form-input w-full text-sm"
+                                  onChange={(e) => setCustomItemName(e.target.value)}
+                                  className="form-input flex-1 text-sm"
                                   placeholder="Item name (e.g. પનીર ટિક્કા)"
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter") addCustomItemToSession();
                                   }}
                                 />
-                                <GujaratiTextInput
-                                  enabled={gujaratiTypingEnabled}
-                                  wrapperClassName="relative flex-1 min-w-0"
+                                <input
                                   value={customItemCategory}
-                                  onValueChange={setCustomItemCategory}
-                                  className="form-input w-full text-sm"
+                                  onChange={(e) => setCustomItemCategory(e.target.value)}
+                                  className="form-input flex-1 text-sm"
                                   placeholder="Category (optional)"
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter") addCustomItemToSession();
@@ -1733,12 +1718,11 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                         {decorationItems.map((item, idx) => (
                           <tr key={idx} className="border-b border-white/5 group">
                             <td className="py-2 px-1">
-                              <GujaratiTextInput
-                                enabled={gujaratiTypingEnabled}
+                              <input
                                 value={item.name}
-                                onValueChange={(val) => {
+                                onChange={(e) => {
                                   const updated = [...decorationItems];
-                                  updated[idx] = { ...updated[idx], name: val };
+                                  updated[idx] = { ...updated[idx], name: e.target.value };
                                   setDecorationItems(updated);
                                 }}
                                 className="form-input text-sm py-1.5"
@@ -1854,10 +1838,9 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                     </div>
                     <div className="md:col-span-2">
                       <label className="form-label">Other Charges Note</label>
-                      <GujaratiTextInput
-                        enabled={gujaratiTypingEnabled}
+                      <input
                         value={otherChargesNote}
-                        onValueChange={setOtherChargesNote}
+                        onChange={(e) => setOtherChargesNote(e.target.value)}
                         className="form-input"
                         placeholder="Description of other charges"
                       />
@@ -1891,11 +1874,9 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
 
               <div className="glass-card p-6">
                 <h3 className="text-sm font-semibold text-surface-100 mb-4">Extra Notes</h3>
-                <GujaratiTextInput
-                  as="textarea"
-                  enabled={gujaratiTypingEnabled}
+                <textarea
                   value={extraNotes}
-                  onValueChange={setExtraNotes}
+                  onChange={(e) => setExtraNotes(e.target.value)}
                   className="form-textarea"
                   placeholder="Any additional notes for the quotation"
                   rows={3}
@@ -1904,11 +1885,9 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
 
               <div className="glass-card p-6">
                 <h3 className="text-sm font-semibold text-surface-100 mb-4">Terms & Conditions</h3>
-                <GujaratiTextInput
-                  as="textarea"
-                  enabled={gujaratiTypingEnabled}
+                <textarea
                   value={terms}
-                  onValueChange={setTerms}
+                  onChange={(e) => setTerms(e.target.value)}
                   className="form-textarea"
                   rows={6}
                   placeholder="Terms and conditions..."

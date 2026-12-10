@@ -20,9 +20,15 @@ const VOWELS: Record<string, [Choices, Choices]> = {
 
 // Correct spellings for words the rules get wrong. Add your own business words here.
 const COMMON_WORDS: Record<string, string> = {
-  mara: "મારા", gujarati: "ગુજરાતી", lagna: "લગ્ન", jaman: "જમણ", mandap: "મંડપ",
+  mara: "મારા", gujarati: "ગુજરાતી", gujarat: "ગુજરાત", lagna: "લગ્ન", jaman: "જમણ", mandap: "મંડપ",
   rotli: "રોટલી", paneer: "પનીર", shaak: "શાક", puri: "પૂરી", dal: "દાળ",
   bhat: "ભાત", mithai: "મીઠાઈ", farsan: "ફરસાણ", mehman: "મહેમાન", sanje: "સાંજે",
+  namaste: "નમસ્તે", toran: "તોરણ", rajkot: "રાજકોટ", vadodara: "વડોદરા",
+  ahmedabad: "અમદાવાદ", surat: "સુરત", bhavnagar: "ભાવનગર", jamnagar: "જામનગર",
+  khichdi: "ખિચડી", khaman: "ખમણ", dhokla: "ઢોકળા", thepla: "થેપલા",
+  undhiyu: "ઊંધિયું", shrikhand: "શ્રીખંડ", basundi: "બાસુંદી", jalebi: "જલેબી",
+  gulab: "ગુલાબ", jamun: "જાંબુ", chutney: "ચટણી", samosa: "સમોસા",
+  kachori: "કચોરી", shree: "શ્રી", ganesh: "ગણેશ",
 };
 
 const KEYS = [...Object.keys(CONSONANTS), ...Object.keys(VOWELS)].sort((a, b) => b.length - a.length);

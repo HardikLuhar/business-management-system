@@ -15,7 +15,6 @@ import {
   FolderOpen,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 
 interface SubCategory {
   id: number;
@@ -254,12 +253,11 @@ export default function CategoriesPage() {
 
       {/* Add Category Inline */}
       {showAdd && (
-        <div className="glass-card p-4 mb-4 flex items-start gap-3 animate-slide-up">
-          <GujaratiTextInput
-            wrapperClassName="relative flex-1 min-w-0"
+        <div className="glass-card p-4 mb-4 flex items-center gap-3 animate-slide-up">
+          <input
             value={newName}
-            onValueChange={setNewName}
-            className="form-input w-full"
+            onChange={(e) => setNewName(e.target.value)}
+            className="form-input flex-1"
             placeholder="Category name (e.g. ગુજરાતી (Gujarati))"
             autoFocus
             onKeyDown={(e) => e.key === "Enter" && addCategory()}
@@ -298,12 +296,11 @@ export default function CategoriesPage() {
                 <GripVertical size={18} className="text-surface-400 cursor-grab" />
 
                 {editingId === cat.id ? (
-                  <div className="flex-1 flex items-start gap-3">
-                    <GujaratiTextInput
-                      wrapperClassName="relative flex-1 min-w-0"
+                  <div className="flex-1 flex items-center gap-3">
+                    <input
                       value={editName}
-                      onValueChange={setEditName}
-                      className="form-input w-full"
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="form-input flex-1"
                       autoFocus
                       onKeyDown={(e) => {
                         if (e.key === "Enter") updateCategory(cat.id);
@@ -399,12 +396,11 @@ export default function CategoriesPage() {
                           <FolderOpen size={14} className="text-amber-400/70 flex-shrink-0" />
 
                           {editingSubId === sub.id ? (
-                            <div className="flex-1 flex items-start gap-2">
-                              <GujaratiTextInput
-                                wrapperClassName="relative flex-1 min-w-0"
+                            <div className="flex-1 flex items-center gap-2">
+                              <input
                                 value={editSubName}
-                                onValueChange={setEditSubName}
-                                className="form-input w-full text-sm"
+                                onChange={(e) => setEditSubName(e.target.value)}
+                                className="form-input flex-1 text-sm"
                                 autoFocus
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter") updateSubCategory(sub.id);
@@ -476,12 +472,11 @@ export default function CategoriesPage() {
 
                   {/* Add sub-category */}
                   {showAddSub === cat.id ? (
-                    <div className="px-6 py-3 ml-8 flex items-start gap-2 border-t border-white/5">
-                      <GujaratiTextInput
-                        wrapperClassName="relative flex-1 min-w-0"
+                    <div className="px-6 py-3 ml-8 flex items-center gap-2 border-t border-white/5">
+                      <input
                         value={newSubName}
-                        onValueChange={setNewSubName}
-                        className="form-input w-full text-sm"
+                        onChange={(e) => setNewSubName(e.target.value)}
+                        className="form-input flex-1 text-sm"
                         placeholder="Sub-category name (e.g. ફ્રેશ જ્યુસ (Fresh Juice))"
                         autoFocus
                         onKeyDown={(e) => e.key === "Enter" && addSubCategory(cat.id)}

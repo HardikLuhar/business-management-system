@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Save, Trash2, Pencil, X, Calendar, FileDown, Check, Loader2, Wallet, ChevronDown } from "lucide-react";
 import { PortalDropdown } from "@/components/PortalDropdown";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 import {
   Employee,
   SalaryAdvance,
@@ -216,9 +215,9 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
           </div>
           <div>
             <label className="form-label">Notes</label>
-            <GujaratiTextInput
+            <input
               value={upadForm.notes}
-              onValueChange={(val) => setUpadForm((p) => ({ ...p, notes: val }))}
+              onChange={(e) => setUpadForm((p) => ({ ...p, notes: e.target.value }))}
               className="form-input !rounded-lg !py-2.5"
               placeholder="Optional notes"
             />
@@ -377,9 +376,9 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
                           />
                         </td>
                         <td>
-                          <GujaratiTextInput
+                          <input
                             value={editForm.notes}
-                            onValueChange={(val) => setEditForm((p) => ({ ...p, notes: val }))}
+                            onChange={(e) => setEditForm((p) => ({ ...p, notes: e.target.value }))}
                             className="form-input !py-1.5 !px-2 !text-xs !rounded-lg"
                           />
                         </td>

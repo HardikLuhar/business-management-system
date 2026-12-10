@@ -21,7 +21,6 @@ export async function GET() {
           branchName: "",
           upiId: "",
           paymentInstructions: "",
-          gujaratiTyping: false,
         },
       });
     }
@@ -55,9 +54,6 @@ export async function PUT(request: Request) {
         signatureImage: body.signatureImage,
         paymentQrCode: body.paymentQrCode,
         paymentInstructions: body.paymentInstructions ?? "",
-        ...(body.gujaratiTyping !== undefined
-          ? { gujaratiTyping: Boolean(body.gujaratiTyping) }
-          : {}),
       },
       create: {
         companyName: body.companyName || "My Company",
@@ -77,7 +73,6 @@ export async function PUT(request: Request) {
         signatureImage: body.signatureImage,
         paymentQrCode: body.paymentQrCode,
         paymentInstructions: body.paymentInstructions || "",
-        gujaratiTyping: Boolean(body.gujaratiTyping),
       },
     });
     return NextResponse.json(settings);

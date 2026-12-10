@@ -19,7 +19,6 @@ import {
   Wallet,
 } from "lucide-react";
 import { PortalDropdown } from "@/components/PortalDropdown";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 import {
   CashBookDay,
   CashBookEntry,
@@ -436,9 +435,9 @@ export function BookTab({
                                   </select>
                                 </td>
                                 <td>
-                                  <GujaratiTextInput
+                                  <input
                                     value={editForm.description}
-                                    onValueChange={(val) => setEditForm((p) => ({ ...p, description: val }))}
+                                    onChange={(e) => setEditForm((p) => ({ ...p, description: e.target.value }))}
                                     className="form-input !py-1.5 !px-2 !text-xs !rounded-lg"
                                     placeholder="Description"
                                   />
@@ -489,9 +488,9 @@ export function BookTab({
                                   />
                                 </td>
                                 <td>
-                                  <GujaratiTextInput
+                                  <input
                                     value={editForm.notes}
-                                    onValueChange={(val) => setEditForm((p) => ({ ...p, notes: val }))}
+                                    onChange={(e) => setEditForm((p) => ({ ...p, notes: e.target.value }))}
                                     className="form-input !py-1.5 !px-2 !text-xs !rounded-lg"
                                     placeholder="Notes"
                                   />

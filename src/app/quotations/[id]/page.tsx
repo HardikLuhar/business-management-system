@@ -129,7 +129,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
         method: "POST",
       });
       const text = await res.text();
-      let data: { bill?: { id: number; billNumber: string }; error?: string } = {};
+      let data: { bill?: { id: number; billNumber: string }; alreadyExists?: boolean; error?: string } = {};
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
@@ -138,8 +138,13 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
       if (!res.ok || !data.bill?.id) {
         throw new Error(data.error || "Failed to convert to bill");
       }
-      showToast(`Bill ${data.bill.billNumber} created!`);
-      router.push(`/bills/${data.bill.id}`);
+      if (data.alreadyExists) {
+        showToast(`Bill ${data.bill.billNumber} already exists. Opening existing bill.`);
+        router.push(`/bills/${data.bill.id}`);
+      } else {
+        showToast(`Bill ${data.bill.billNumber} created! Please check GST settings.`);
+        router.push(`/bills/${data.bill.id}/edit?fromConversion=1`);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to convert to bill", "error");
       setConverting(false);

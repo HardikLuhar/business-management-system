@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { computeBillDues, roundCurrency } from "@/lib/billCalculations";
 
 export async function GET() {
   try {
@@ -14,6 +15,7 @@ export async function GET() {
           select: {
             id: true,
             finalAmount: true,
+            lessAdvance: true,
             payments: {
               where: { deletedAt: null },
               select: { amount: true },
@@ -26,10 +28,13 @@ export async function GET() {
     let pendingDuesTotal = 0;
     let pendingBillsCount = 0;
     for (const bill of bills) {
-      const paid = bill.payments.reduce((sum, p) => sum + p.amount, 0);
-      const pending = Math.max(0, bill.finalAmount - paid);
-      if (pending > 0.01) {
-        pendingDuesTotal += pending;
+      const { pendingAmount } = computeBillDues({
+        finalAmount: bill.finalAmount,
+        lessAdvance: bill.lessAdvance,
+        payments: bill.payments,
+      });
+      if (pendingAmount > 0.01) {
+        pendingDuesTotal = roundCurrency(pendingDuesTotal + pendingAmount);
         pendingBillsCount++;
       }
     }

@@ -2,7 +2,6 @@
 
 import { useState, useRef } from "react";
 import { Plus, Calendar, Save, Trash2, Paperclip, FilePlus2, Loader2 } from "lucide-react";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 import {
   QuotationOption,
   StagingRow,
@@ -213,9 +212,9 @@ export function AddEntriesTab({
                     </select>
                   </td>
                   <td>
-                    <GujaratiTextInput
+                    <input
                       value={row.description}
-                      onValueChange={(val) => updateStagingRow(row.tempId, "description", val)}
+                      onChange={(e) => updateStagingRow(row.tempId, "description", e.target.value)}
                       className="form-input !py-1.5 !px-2 !text-xs !rounded-lg"
                       placeholder="Description *"
                     />
@@ -266,9 +265,9 @@ export function AddEntriesTab({
                     />
                   </td>
                   <td>
-                    <GujaratiTextInput
+                    <input
                       value={row.notes}
-                      onValueChange={(val) => updateStagingRow(row.tempId, "notes", val)}
+                      onChange={(e) => updateStagingRow(row.tempId, "notes", e.target.value)}
                       className="form-input !py-1.5 !px-2 !text-xs !rounded-lg"
                       placeholder="Notes"
                     />

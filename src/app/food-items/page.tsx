@@ -14,7 +14,6 @@ import {
   ToggleRight,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
-import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 
 interface SubCategory {
   id: number;
@@ -194,19 +193,18 @@ export default function FoodItemsPage() {
 
       {/* Search & Filter Bar */}
       <div className="glass-card p-4 mb-6 flex items-center gap-4">
-        <GujaratiTextInput
-          wrapperClassName="relative flex-1"
-          leadingIcon={
-            <Search
-              size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300"
-            />
-          }
-          value={search}
-          onValueChange={setSearch}
-          className="form-input pl-10"
-          placeholder="Search food items... (Gujarati or English)"
-        />
+        <div className="relative flex-1">
+          <Search
+            size={16}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300"
+          />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="form-input pl-10"
+            placeholder="Search food items... (Gujarati or English)"
+          />
+        </div>
         <div className="relative">
           <Filter
             size={16}
@@ -326,9 +324,9 @@ export default function FoodItemsPage() {
                 <label className="form-label">
                   Gujarati Name <span className="text-red-400">*</span>
                 </label>
-                <GujaratiTextInput
+                <input
                   value={formGujarati}
-                  onValueChange={setFormGujarati}
+                  onChange={(e) => setFormGujarati(e.target.value)}
                   className="form-input"
                   placeholder="e.g. પનીર ટિકા"
                   autoFocus
