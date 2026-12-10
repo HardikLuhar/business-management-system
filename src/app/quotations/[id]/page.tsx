@@ -7,12 +7,15 @@ import {
   Printer,
   FileText,
   FileType,
-  Copy,
-  Trash2,
   PenLine,
+  Receipt,
+  MessageCircle,
+  Loader2,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
 import { QuotationPreview } from "@/components/QuotationPreview";
+import { buildQuotationWhatsAppMessage, openWhatsAppShare } from "@/lib/whatsapp";
+import { downloadElementAsPdf, printElementById } from "@/lib/printAndPdf";
 import Link from "next/link";
 
 interface SessionItemDetail {
@@ -53,6 +56,8 @@ interface QuotationDetail {
   extraNotes: string;
   terms: string;
   showPricingTotal: boolean;
+  isDirectTotal?: boolean;
+  directTotal?: number;
   status: string;
   quotationType: string;
   createdAt: string;
@@ -64,18 +69,24 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
   const [quotation, setQuotation] = useState<QuotationDetail | null>(null);
   const [companySettings, setCompanySettings] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
+  const [converting, setConverting] = useState(false);
   const { showToast } = useToast();
   const router = useRouter();
 
   useEffect(() => {
+    let active = true;
     Promise.all([
-      fetch(`/api/quotations/${id}`).then((r) => r.json()),
+      fetch(`/api/quotations/${id}`).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/settings").then((r) => r.json()),
     ]).then(([q, settings]) => {
+      if (!active) return;
       setQuotation(q);
       setCompanySettings(settings);
       setLoading(false);
     });
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const updateStatus = async (status: string) => {
@@ -110,29 +121,39 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
     }
   };
 
-  const handlePrint = () => {
-    const printContent = document.getElementById("quotation-preview");
-    if (!printContent) return;
-    const win = window.open("", "_blank");
-    if (!win) return;
-    win.document.write(`
-      <html>
-      <head>
-        <title>Quotation ${quotation?.quotationNumber}</title>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-        <style>
-          body { margin: 0; padding: 20px; font-family: 'Inter', sans-serif; }
-          * { box-sizing: border-box; }
-        </style>
-      </head>
-      <body>${printContent.innerHTML}</body>
-      </html>
-    `);
-    win.document.close();
-    setTimeout(() => {
-      win.print();
-      win.close();
-    }, 500);
+  const convertToBill = async () => {
+    if (!quotation || converting) return;
+    setConverting(true);
+    try {
+      const res = await fetch(`/api/quotations/${quotation.id}/convert-to-bill`, {
+        method: "POST",
+      });
+      const text = await res.text();
+      let data: { bill?: { id: number; billNumber: string }; error?: string } = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error("Server returned an invalid response");
+      }
+      if (!res.ok || !data.bill?.id) {
+        throw new Error(data.error || "Failed to convert to bill");
+      }
+      showToast(`Bill ${data.bill.billNumber} created!`);
+      router.push(`/bills/${data.bill.id}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to convert to bill", "error");
+      setConverting(false);
+    }
+  };
+
+  const handlePrint = async () => {
+    const ok = await printElementById(
+      "quotation-preview",
+      `Quotation ${quotation?.quotationNumber || ""}`
+    );
+    if (!ok) {
+      showToast("Preview not found", "error");
+    }
   };
 
   const formatDate = (dateStr: string) => {
@@ -144,35 +165,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
   const generatePDF = async () => {
     if (!quotation) return;
     try {
-      const printContent = document.getElementById("quotation-preview");
-      if (!printContent) {
-        showToast("Preview not found", "error");
-        return;
-      }
-
-      // Load html2pdf dynamically if it's not present
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (!(window as any).html2pdf) {
-        const script = document.createElement("script");
-        script.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
-        document.head.appendChild(script);
-        
-        await new Promise((resolve, reject) => {
-          script.onload = resolve;
-          script.onerror = reject;
-        });
-      }
-
-      const opt = {
-        margin: [0.5, 0.5, 0.5, 0.5],
-        filename: `${quotation.quotationNumber}.pdf`,
-        image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
-        jsPDF: { unit: "in", format: "a4", orientation: "portrait" }
-      };
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (window as any).html2pdf().set(opt).from(printContent).save();
+      await downloadElementAsPdf("quotation-preview", `${quotation.quotationNumber}.pdf`, 0.4);
       showToast("PDF downloaded!");
     } catch (e) {
       console.error(e);
@@ -184,12 +177,11 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
     if (!quotation) return;
     try {
       const docxLib = await import("docx");
-      const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = docxLib;
+      const { Document, Packer, Paragraph, TextRun, AlignmentType } = docxLib;
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const children: any[] = [];
 
-      // Title
       children.push(
         new Paragraph({
           children: [new TextRun({ text: companySettings.companyName || "My Company", bold: true, size: 36, color: "B91C3C" })],
@@ -216,18 +208,14 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
       }
 
       children.push(new Paragraph({ children: [] }));
-
-      // Quotation header
       children.push(
         new Paragraph({
           children: [new TextRun({ text: `QUOTATION #${quotation.quotationNumber}`, bold: true, size: 28, color: "B91C3C" })],
           alignment: AlignmentType.CENTER,
         })
       );
-
       children.push(new Paragraph({ children: [] }));
 
-      // Client details
       children.push(new Paragraph({ children: [new TextRun({ text: "Client: ", bold: true, size: 22 }), new TextRun({ text: quotation.client.name, size: 22 })] }));
       if (quotation.client.contact) {
         children.push(new Paragraph({ children: [new TextRun({ text: "Phone: ", bold: true, size: 22 }), new TextRun({ text: quotation.client.contact, size: 22 })] }));
@@ -241,22 +229,23 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
 
       children.push(new Paragraph({ children: [] }));
 
-      // Per-session blocks
       if (quotation.quotationType !== "Decoration Only") {
         quotation.days.forEach((day) => {
           day.sessions.forEach((session) => {
-            // Session header
-            let headerText = `Date: ${formatDate(day.date)}  |  Time: ${session.time}  |  Persons: ${session.guests}  |  Price: ₹${session.ratePerPerson}/person`;
+            const headerParts = [
+              `Date: ${formatDate(day.date)}`,
+              `Time: ${session.time}`,
+              ...(!quotation.isDirectTotal || session.guests > 0 ? [`Persons: ${session.guests}`] : []),
+              ...(!quotation.isDirectTotal ? [`Price: ₹${session.ratePerPerson}/person`] : []),
+            ];
             children.push(
               new Paragraph({
-                children: [new TextRun({ text: headerText, bold: true, size: 22, color: "374151" })],
+                children: [new TextRun({ text: headerParts.join("  |  "), bold: true, size: 22, color: "374151" })],
                 spacing: { before: 200 },
               })
             );
-
             children.push(new Paragraph({ children: [] }));
 
-            // Menu items
             session.items.forEach((item, i) => {
               const itemName = item.foodItem ? item.foodItem.gujaratiName : (item.customName || "Custom Item");
               children.push(
@@ -265,32 +254,35 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
                 })
               );
             });
-
             children.push(new Paragraph({ children: [] }));
           });
         });
       }
 
-      // Decoration Total & Items (Always exported)
-      if (quotation.decorationCharge > 0) {
-        children.push(new Paragraph({ children: [] }));
-        // Try to parse structured decoration items
-        let decItems: { name: string; quantity: number; price: number }[] = [];
-        try { decItems = JSON.parse(quotation.decorationItems || "[]"); } catch { /* empty */ }
+      let decItems: { name: string; quantity: number; price: number }[] = [];
+      try { decItems = JSON.parse(quotation.decorationItems || "[]"); } catch { /* empty */ }
 
+      if (decItems.length > 0 || (!quotation.isDirectTotal && quotation.decorationCharge > 0)) {
+        children.push(new Paragraph({ children: [] }));
         if (decItems.length > 0) {
           children.push(new Paragraph({ children: [new TextRun({ text: "Decoration / Arrangement:", bold: true, size: 22 })] }));
           decItems.forEach((item) => {
-            const total = item.quantity * item.price;
-            children.push(new Paragraph({ children: [new TextRun({ text: `  ${item.name} — Qty: ${item.quantity} × ₹${item.price.toLocaleString("en-IN")} = ₹${total.toLocaleString("en-IN")}`, size: 20 })] }));
+            if (quotation.isDirectTotal) {
+              children.push(new Paragraph({ children: [new TextRun({ text: `  ${item.name} — Qty: ${item.quantity}`, size: 20 })] }));
+            } else {
+              const total = item.quantity * item.price;
+              children.push(new Paragraph({ children: [new TextRun({ text: `  ${item.name} — Qty: ${item.quantity} × ₹${item.price.toLocaleString("en-IN")} = ₹${total.toLocaleString("en-IN")}`, size: 20 })] }));
+            }
           });
-          children.push(new Paragraph({ children: [new TextRun({ text: `  Decoration Total: ₹${quotation.decorationCharge.toLocaleString("en-IN")}`, bold: true, size: 22 })] }));
+          if (!quotation.isDirectTotal) {
+            children.push(new Paragraph({ children: [new TextRun({ text: `  Decoration Total: ₹${quotation.decorationCharge.toLocaleString("en-IN")}`, bold: true, size: 22 })] }));
+          }
         } else {
           children.push(new Paragraph({ children: [new TextRun({ text: `Decoration: ₹${quotation.decorationCharge.toLocaleString("en-IN")}`, size: 22 })] }));
         }
       }
 
-      if ((quotation.quotationType !== "Decoration Only" && quotation.liveCounterCharge > 0) || quotation.otherCharges > 0) {
+      if (!quotation.isDirectTotal && ((quotation.quotationType !== "Decoration Only" && quotation.liveCounterCharge > 0) || quotation.otherCharges > 0)) {
         children.push(new Paragraph({ children: [] }));
         if (quotation.quotationType !== "Decoration Only" && quotation.liveCounterCharge > 0) {
           children.push(new Paragraph({ children: [new TextRun({ text: `Live Counter: ₹${quotation.liveCounterCharge.toLocaleString("en-IN")}`, size: 22 })] }));
@@ -301,19 +293,21 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
       }
 
       if (quotation.showPricingTotal) {
-        let totalAmt = 0;
-        quotation.days.forEach((day) => {
-          day.sessions.forEach((session) => {
-            totalAmt += session.guests * session.ratePerPerson;
+        let totalAmt = quotation.directTotal || 0;
+        if (!quotation.isDirectTotal) {
+          totalAmt = 0;
+          quotation.days.forEach((day) => {
+            day.sessions.forEach((session) => {
+              totalAmt += session.guests * session.ratePerPerson;
+            });
           });
-        });
-        totalAmt += quotation.decorationCharge + quotation.liveCounterCharge + quotation.otherCharges;
+          totalAmt += quotation.decorationCharge + quotation.liveCounterCharge + quotation.otherCharges;
+        }
 
         children.push(new Paragraph({ children: [] }));
         children.push(new Paragraph({ children: [new TextRun({ text: `Total: ₹${totalAmt.toLocaleString("en-IN")}`, bold: true, size: 28, color: "B91C3C" })] }));
       }
 
-      // Terms
       if (quotation.terms) {
         children.push(new Paragraph({ children: [] }));
         children.push(new Paragraph({ children: [new TextRun({ text: "Terms & Conditions", bold: true, size: 20 })] }));
@@ -354,7 +348,6 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
     );
   }
 
-  // Transform data for QuotationPreview
   const previewDays = quotation.days.map((day) => ({
     date: day.date,
     sessions: day.sessions.map((session) => ({
@@ -377,38 +370,49 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
     })),
   }));
 
-  let totalAmount = 0;
-  quotation.days.forEach((day) => {
-    day.sessions.forEach((session) => {
-      totalAmount += session.guests * session.ratePerPerson;
+  let totalAmount = quotation.directTotal || 0;
+  if (!quotation.isDirectTotal) {
+    totalAmount = 0;
+    quotation.days.forEach((day) => {
+      day.sessions.forEach((session) => {
+        totalAmount += session.guests * session.ratePerPerson;
+      });
     });
-  });
-  totalAmount += quotation.decorationCharge + quotation.liveCounterCharge + quotation.otherCharges;
+    totalAmount += quotation.decorationCharge + quotation.liveCounterCharge + quotation.otherCharges;
+  }
+
+  const handleWhatsAppShare = () => {
+    const msg = buildQuotationWhatsAppMessage({
+      companyName: companySettings.companyName || "Catering & Decoration",
+      quotationNumber: quotation.quotationNumber,
+      clientName: quotation.client.name,
+      eventType: quotation.eventType,
+      venue: quotation.venue,
+      days: quotation.days,
+      totalAmount,
+      showPricingTotal: quotation.showPricingTotal,
+    });
+    openWhatsAppShare(msg, quotation.client.contact);
+  };
 
   return (
-    <div className="p-8 max-w-5xl mx-auto">
+    <div className="p-8 max-w-5xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-center justify-between flex-wrap gap-4">
         <div className="flex items-center gap-4">
           <Link href="/quotations" className="btn-icon">
             <ArrowLeft size={18} />
           </Link>
           <div>
             <h1 className="text-2xl font-bold text-white">
-              Quotation{" "}
-              <span className="text-brand-400 font-mono">{quotation.quotationNumber}</span>
+              Quotation <span className="text-brand-400 font-mono">{quotation.quotationNumber}</span>
             </h1>
             <p className="text-surface-200 text-sm">
-              Created {new Date(quotation.createdAt).toLocaleDateString("en-IN", {
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-              })}
+              Created {new Date(quotation.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          {/* Status Dropdown */}
+        <div className="flex items-center gap-2 flex-wrap">
           <select
             value={quotation.status}
             onChange={(e) => updateStatus(e.target.value)}
@@ -419,6 +423,26 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
             <option value="Accepted">Accepted</option>
             <option value="Rejected">Rejected</option>
           </select>
+
+          <button
+            onClick={convertToBill}
+            disabled={converting}
+            className="btn-primary"
+            title="Convert quotation to bill in one click"
+          >
+            {converting ? <Loader2 size={16} className="animate-spin" /> : <Receipt size={16} />}
+            {converting ? "Converting..." : "Convert to Bill"}
+          </button>
+
+          <button
+            onClick={handleWhatsAppShare}
+            className="btn-secondary"
+            style={{ color: "#4ade80", borderColor: "rgba(74,222,128,0.3)" }}
+            title="Share on WhatsApp"
+          >
+            <MessageCircle size={16} />
+            WhatsApp
+          </button>
 
           <Link href={`/quotations/${id}/edit`} className="btn-secondary" title="Edit">
             <PenLine size={16} />
@@ -432,7 +456,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
             <FileText size={16} />
             PDF
           </button>
-          <button onClick={generateDocx} className="btn-primary" title="Download Word">
+          <button onClick={generateDocx} className="btn-secondary" title="Download Word">
             <FileType size={16} />
             Word
           </button>
@@ -458,6 +482,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
         terms={quotation.terms}
         totalAmount={totalAmount}
         showPricingTotal={quotation.showPricingTotal}
+        isDirectTotal={Boolean(quotation.isDirectTotal)}
         quotationNumber={quotation.quotationNumber}
         quotationType={quotation.quotationType}
       />

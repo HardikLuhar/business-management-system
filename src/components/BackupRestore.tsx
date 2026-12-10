@@ -171,7 +171,6 @@ export default function BackupRestore() {
       const json = await res.json();
       setData(json);
 
-      // Sync settings form
       if (json.settings) {
         setFrequency(json.settings.backupFrequency);
         setBackupTime(json.settings.backupTime);
@@ -187,24 +186,42 @@ export default function BackupRestore() {
   }, [showToast]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  // Check for Google OAuth redirect parameters
-  useEffect(() => {
+    let active = true;
     const params = new URLSearchParams(window.location.search);
     if (params.get("googleConnected") === "true") {
       const email = params.get("email") || "";
       showToast(`Google Drive connected: ${email}`);
-      // Clean URL
       window.history.replaceState({}, "", "/settings");
-      fetchData();
-    }
-    if (params.get("googleError")) {
+    } else if (params.get("googleError")) {
       showToast(`Google Drive error: ${params.get("googleError")}`, "error");
       window.history.replaceState({}, "", "/settings");
     }
-  }, [showToast, fetchData]);
+
+    fetch("/api/backup")
+      .then((res) => res.json())
+      .then((json) => {
+        if (!active) return;
+        setData(json);
+        if (json.settings) {
+          setFrequency(json.settings.backupFrequency);
+          setBackupTime(json.settings.backupTime);
+          setCloudEnabled(json.settings.cloudEnabled);
+          setRetainDaily(json.settings.retainDailyCount);
+          setRetainMonthly(json.settings.retainMonthlyCount);
+        }
+        setLoading(false);
+      })
+      .catch(() => {
+        if (active) {
+          showToast("Failed to load backup data", "error");
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   // ─── Create Backup ─────────────────────────────────────────────────────────
 

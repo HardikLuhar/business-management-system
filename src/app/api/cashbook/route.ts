@@ -46,6 +46,15 @@ export async function GET(request: NextRequest) {
       include: {
         entries: {
           where: { deletedAt: null },
+          include: {
+            quotation: {
+              select: {
+                id: true,
+                quotationNumber: true,
+                client: { select: { name: true } },
+              },
+            },
+          },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -141,6 +150,7 @@ export async function POST(request: NextRequest) {
           amount: entry.amount,
           notes: entry.notes || "",
           attachment: entry.attachment || "",
+          quotationId: entry.quotationId ? Number(entry.quotationId) : null,
         },
       });
       createdEntries.push(created);

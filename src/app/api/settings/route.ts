@@ -21,11 +21,12 @@ export async function GET() {
           branchName: "",
           upiId: "",
           paymentInstructions: "",
+          gujaratiTyping: false,
         },
       });
     }
     return NextResponse.json(settings);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: "Failed to fetch settings" }, { status: 500 });
   }
 }
@@ -54,6 +55,9 @@ export async function PUT(request: Request) {
         signatureImage: body.signatureImage,
         paymentQrCode: body.paymentQrCode,
         paymentInstructions: body.paymentInstructions ?? "",
+        ...(body.gujaratiTyping !== undefined
+          ? { gujaratiTyping: Boolean(body.gujaratiTyping) }
+          : {}),
       },
       create: {
         companyName: body.companyName || "My Company",
@@ -73,10 +77,11 @@ export async function PUT(request: Request) {
         signatureImage: body.signatureImage,
         paymentQrCode: body.paymentQrCode,
         paymentInstructions: body.paymentInstructions || "",
+        gujaratiTyping: Boolean(body.gujaratiTyping),
       },
     });
     return NextResponse.json(settings);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: "Failed to update settings" }, { status: 500 });
   }
 }

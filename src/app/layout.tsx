@@ -1,7 +1,9 @@
+import { GujaratiTyping } from "@/components/GujaratiTyping";
 import type { Metadata } from "next";
 import "./globals.css";
 import { Sidebar } from "@/components/Sidebar";
 import { ToastProvider } from "@/components/Toast";
+import { GujaratiTypingProvider } from "@/components/GujaratiTypingContext";
 
 export const metadata: Metadata = {
   title: "Business Management System",
@@ -23,12 +25,15 @@ export default function RootLayout({
       </head>
       <body className="antialiased" suppressHydrationWarning>
         <ToastProvider>
-          <div className="flex h-screen overflow-hidden">
-            <Sidebar />
-            <main className="flex-1 overflow-y-auto">
-              {children}
-            </main>
-          </div>
+          <GujaratiTypingProvider>
+            <div className="flex h-screen overflow-hidden">
+              <Sidebar />
+              <main className="flex-1 overflow-y-auto">
+                {children}
+              </main>
+            </div>
+          </GujaratiTypingProvider>
+          <GujaratiTyping />
         </ToastProvider>
       </body>
     </html>

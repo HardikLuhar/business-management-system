@@ -47,6 +47,7 @@ interface QuotationPreviewProps {
   terms: string;
   totalAmount: number;
   showPricingTotal: boolean;
+  isDirectTotal?: boolean;
   quotationNumber?: string;
   quotationType?: string;
 }
@@ -68,6 +69,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
     terms,
     totalAmount,
     showPricingTotal,
+    isDirectTotal = false,
     quotationNumber,
     quotationType = "Catering + Decoration",
   } = props;
@@ -103,11 +105,11 @@ export function QuotationPreview(props: QuotationPreviewProps) {
   return (
     <div
       id="quotation-preview"
-      className="rounded-2xl shadow-2xl overflow-hidden max-w-[800px] mx-auto"
+      className="rounded-2xl shadow-2xl max-w-[800px] mx-auto"
       style={{ fontFamily: "'Inter', 'Segoe UI', sans-serif", backgroundColor: '#ffffff', color: '#111827' }}
     >
       {/* Header */}
-      <div className="px-8 py-6" style={{ background: 'linear-gradient(to right, #be123c, #f43f5e)', color: '#ffffff' }}>
+      <div className="px-8 py-6 rounded-t-2xl pdf-avoid-break" style={{ background: 'linear-gradient(to right, #be123c, #f43f5e)', color: '#ffffff' }}>
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold">{companySettings.companyName || "My Company"}</h1>
@@ -125,7 +127,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       </div>
 
       {/* Quotation Title */}
-      <div className="text-center py-4 border-b-2" style={{ borderColor: '#ffe4e6' }}>
+      <div className="text-center py-4 border-b-2 pdf-avoid-break" style={{ borderColor: '#ffe4e6' }}>
         <h2 className="text-xl font-bold tracking-wider uppercase" style={{ color: '#be123c' }}>Quotation</h2>
         {quotationNumber && (
           <p className="text-base mt-1" style={{ color: '#6b7280' }}>#{quotationNumber}</p>
@@ -136,7 +138,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       </div>
 
       {/* Client & Event Info */}
-      <div className="grid grid-cols-2 gap-6 px-8 py-5 border-b" style={{ borderColor: '#f3f4f6' }}>
+      <div className="grid grid-cols-2 gap-6 px-8 py-5 border-b pdf-avoid-break" style={{ borderColor: '#f3f4f6' }}>
         <div>
           <h3 className="text-sm font-semibold uppercase tracking-wider mb-2" style={{ color: '#9ca3af' }}>Client Details</h3>
           <p className="text-base font-semibold" style={{ color: '#111827' }}>{clientName}</p>
@@ -159,7 +161,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       {quotationType !== "Decoration Only" && allSessions.map(({ date, session }, idx) => (
         <div key={idx} className="px-8 py-5 border-b" style={{ borderColor: '#f3f4f6' }}>
           {/* Session Header Bar */}
-          <div className="flex items-center gap-4 mb-4 rounded-xl px-4 py-3" style={{ backgroundColor: '#fff1f2' }}>
+          <div className="flex items-center gap-4 mb-4 rounded-xl px-4 py-3 pdf-avoid-break pdf-keep-with-next" style={{ backgroundColor: '#fff1f2' }}>
             <div className="flex-1 flex items-center gap-6 text-base">
               <div>
                 <span className="text-sm uppercase" style={{ color: '#6b7280' }}>Date</span>
@@ -169,14 +171,18 @@ export function QuotationPreview(props: QuotationPreviewProps) {
                 <span className="text-sm uppercase" style={{ color: '#6b7280' }}>Time</span>
                 <p className="font-semibold" style={{ color: '#1f2937' }}>{session.time}</p>
               </div>
-              <div>
-                <span className="text-sm uppercase" style={{ color: '#6b7280' }}>Persons</span>
-                <p className="font-semibold" style={{ color: '#be123c' }}>{session.guests}</p>
-              </div>
-              <div>
-                <span className="text-sm uppercase" style={{ color: '#6b7280' }}>Price/Person</span>
-                <p className="font-semibold" style={{ color: '#be123c' }}>₹{session.ratePerPerson}</p>
-              </div>
+              {(!isDirectTotal || session.guests > 0) && (
+                <div>
+                  <span className="text-sm uppercase" style={{ color: '#6b7280' }}>Persons</span>
+                  <p className="font-semibold" style={{ color: '#be123c' }}>{session.guests}</p>
+                </div>
+              )}
+              {!isDirectTotal && (
+                <div>
+                  <span className="text-sm uppercase" style={{ color: '#6b7280' }}>Price/Person</span>
+                  <p className="font-semibold" style={{ color: '#be123c' }}>₹{session.ratePerPerson}</p>
+                </div>
+              )}
             </div>
           </div>
  
@@ -191,14 +197,24 @@ export function QuotationPreview(props: QuotationPreviewProps) {
                 });
                 return Object.entries(grouped).map(([category, items]) => (
                   <div key={category} className="mb-3">
-                    <h4 className="text-base font-bold uppercase tracking-wider mb-1.5" style={{ color: '#e11d48' }}>{category}</h4>
-                    <div className="grid grid-cols-2 gap-x-8 gap-y-1">
-                      {items.map((item, i) => (
-                        <div key={item.foodItemId} className="flex items-start gap-2 text-lg">
-                          <span className="text-base mt-0.5" style={{ color: '#9ca3af' }}>{i + 1}.</span>
-                          <span style={{ color: '#1f2937' }}>{item.gujaratiName}</span>
-                        </div>
-                      ))}
+                    <h4 className="text-base font-bold uppercase tracking-wider mb-1.5 pdf-avoid-break pdf-keep-with-next" style={{ color: '#e11d48' }}>{category}</h4>
+                    <div className="space-y-1">
+                      {Array.from({ length: Math.ceil(items.length / 2) }, (_, rowIdx) => {
+                        const pair = items.slice(rowIdx * 2, rowIdx * 2 + 2);
+                        return (
+                          <div key={rowIdx} className="grid grid-cols-2 gap-x-8 pdf-avoid-break">
+                            {pair.map((item, offset) => {
+                              const itemIndex = rowIdx * 2 + offset;
+                              return (
+                                <div key={`${item.foodItemId}-${itemIndex}`} className="flex items-start gap-2 text-lg">
+                                  <span className="text-base mt-0.5" style={{ color: '#9ca3af' }}>{itemIndex + 1}.</span>
+                                  <span style={{ color: '#1f2937' }}>{item.gujaratiName}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 ));
@@ -211,55 +227,65 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       {/* Decoration Items Table (Always shown regardless of showPricingTotal toggle) */}
       {parsedDecorationItems.length > 0 && (
         <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
-          <h3 className="text-base font-bold uppercase tracking-wider mb-3" style={{ color: '#1f2937' }}>Decoration / Arrangement</h3>
+          <h3 className="text-base font-bold uppercase tracking-wider mb-3 pdf-avoid-break pdf-keep-with-next" style={{ color: '#1f2937' }}>Decoration / Arrangement</h3>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '15px' }}>
             <thead>
-              <tr style={{ borderBottom: '2px solid #e5e7eb' }}>
+              <tr className="pdf-avoid-break" style={{ borderBottom: '2px solid #e5e7eb' }}>
                 <th style={{ textAlign: 'left', padding: '6px 8px', color: '#6b7280', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase' }}>Item</th>
                 <th style={{ textAlign: 'center', padding: '6px 8px', color: '#6b7280', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase', width: '60px' }}>Qty</th>
-                <th style={{ textAlign: 'right', padding: '6px 8px', color: '#6b7280', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase', width: '80px' }}>Price</th>
-                <th style={{ textAlign: 'right', padding: '6px 8px', color: '#6b7280', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase', width: '100px' }}>Total</th>
+                {!isDirectTotal && (
+                  <>
+                    <th style={{ textAlign: 'right', padding: '6px 8px', color: '#6b7280', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase', width: '80px' }}>Price</th>
+                    <th style={{ textAlign: 'right', padding: '6px 8px', color: '#6b7280', fontWeight: 600, fontSize: '13px', textTransform: 'uppercase', width: '100px' }}>Total</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
               {parsedDecorationItems.map((item, i) => (
-                <tr key={i} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                <tr key={i} className="pdf-avoid-break" style={{ borderBottom: '1px solid #f3f4f6' }}>
                   <td style={{ padding: '6px 8px', color: '#374151' }}>{item.name || '-'}</td>
                   <td style={{ padding: '6px 8px', color: '#374151', textAlign: 'center' }}>{item.quantity}</td>
-                  <td style={{ padding: '6px 8px', color: '#374151', textAlign: 'right' }}>₹{item.price.toLocaleString('en-IN')}</td>
-                  <td style={{ padding: '6px 8px', color: '#111827', textAlign: 'right', fontWeight: 600 }}>₹{(item.quantity * item.price).toLocaleString('en-IN')}</td>
+                  {!isDirectTotal && (
+                    <>
+                      <td style={{ padding: '6px 8px', color: '#374151', textAlign: 'right' }}>₹{item.price.toLocaleString('en-IN')}</td>
+                      <td style={{ padding: '6px 8px', color: '#111827', textAlign: 'right', fontWeight: 600 }}>₹{(item.quantity * item.price).toLocaleString('en-IN')}</td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr style={{ borderTop: '2px solid #e5e7eb' }}>
-                <td colSpan={3} style={{ padding: '8px 8px', textAlign: 'right', fontWeight: 700, color: '#1f2937' }}>Decoration Total</td>
-                <td style={{ padding: '8px 8px', textAlign: 'right', fontWeight: 700, color: '#be123c', fontSize: '17px' }}>₹{decorationCharge.toLocaleString('en-IN')}</td>
-              </tr>
-            </tfoot>
+            {!isDirectTotal && (
+              <tfoot>
+                <tr className="pdf-avoid-break" style={{ borderTop: '2px solid #e5e7eb' }}>
+                  <td colSpan={3} style={{ padding: '8px 8px', textAlign: 'right', fontWeight: 700, color: '#1f2937' }}>Decoration Total</td>
+                  <td style={{ padding: '8px 8px', textAlign: 'right', fontWeight: 700, color: '#be123c', fontSize: '17px' }}>₹{decorationCharge.toLocaleString('en-IN')}</td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       )}
  
       {/* Additional Charges */}
-      {((decorationCharge > 0 && parsedDecorationItems.length === 0) || (quotationType !== "Decoration Only" && liveCounterCharge > 0) || otherCharges > 0) && (
-        <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
-          <h3 className="text-base font-bold uppercase tracking-wider mb-3" style={{ color: '#1f2937' }}>Additional Charges</h3>
+      {!isDirectTotal && ((decorationCharge > 0 && parsedDecorationItems.length === 0) || (quotationType !== "Decoration Only" && liveCounterCharge > 0) || otherCharges > 0) && (
+        <div className="px-8 py-4 border-b pdf-avoid-break" style={{ borderColor: '#f3f4f6' }}>
+          <h3 className="text-base font-bold uppercase tracking-wider mb-3 pdf-keep-with-next" style={{ color: '#1f2937' }}>Additional Charges</h3>
           <div className="space-y-1.5 text-base">
             {decorationCharge > 0 && parsedDecorationItems.length === 0 && (
-              <div className="flex justify-between">
+              <div className="flex justify-between pdf-avoid-break">
                 <span style={{ color: '#4b5563' }}>Decoration Charge</span>
                 <span className="font-medium">₹{decorationCharge.toLocaleString("en-IN")}</span>
               </div>
             )}
             {quotationType !== "Decoration Only" && liveCounterCharge > 0 && (
-              <div className="flex justify-between">
+              <div className="flex justify-between pdf-avoid-break">
                 <span style={{ color: '#4b5563' }}>Live Counter Charge</span>
                 <span className="font-medium">₹{liveCounterCharge.toLocaleString("en-IN")}</span>
               </div>
             )}
             {otherCharges > 0 && (
-              <div className="flex justify-between">
+              <div className="flex justify-between pdf-avoid-break">
                 <span style={{ color: '#4b5563' }}>{otherChargesNote || "Other Charges"}</span>
                 <span className="font-medium">₹{otherCharges.toLocaleString("en-IN")}</span>
               </div>
@@ -270,7 +296,7 @@ export function QuotationPreview(props: QuotationPreviewProps) {
  
       {/* Total (Dishes/Sessions Grand Total) */}
       {showPricingTotal && (
-        <div className="px-8 py-4 border-b" style={{ backgroundColor: 'rgba(255, 241, 242, 0.5)', borderColor: '#f3f4f6' }}>
+        <div className="px-8 py-4 border-b pdf-avoid-break" style={{ backgroundColor: 'rgba(255, 241, 242, 0.5)', borderColor: '#f3f4f6' }}>
           <div className="flex justify-between items-center">
             <span className="text-base font-bold uppercase tracking-wider" style={{ color: '#1f2937' }}>Grand Total</span>
             <span className="text-2xl font-bold" style={{ color: '#be123c' }}>₹{totalAmount.toLocaleString("en-IN")}</span>
@@ -281,22 +307,34 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       {/* Extra Notes */}
       {extraNotes && (
         <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
-          <h3 className="text-base font-bold uppercase tracking-wider mb-2" style={{ color: '#1f2937' }}>Notes</h3>
-          <p className="text-base whitespace-pre-wrap" style={{ color: '#4b5563' }}>{extraNotes}</p>
+          <h3 className="text-base font-bold uppercase tracking-wider mb-2 pdf-avoid-break pdf-keep-with-next" style={{ color: '#1f2937' }}>Notes</h3>
+          <div className="space-y-1">
+            {extraNotes.split(/\r?\n/).map((line, i) => (
+              <p key={i} className="text-base leading-relaxed pdf-avoid-break" style={{ color: '#4b5563' }}>
+                {line || "\u00A0"}
+              </p>
+            ))}
+          </div>
         </div>
       )}
 
       {/* Terms */}
       {terms && (
         <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
-          <h3 className="text-base font-bold uppercase tracking-wider mb-2" style={{ color: '#1f2937' }}>Terms & Conditions</h3>
-          <p className="text-sm whitespace-pre-wrap leading-relaxed" style={{ color: '#6b7280' }}>{terms}</p>
+          <h3 className="text-base font-bold uppercase tracking-wider mb-2 pdf-avoid-break pdf-keep-with-next" style={{ color: '#1f2937' }}>Terms & Conditions</h3>
+          <div className="space-y-1">
+            {terms.split(/\r?\n/).map((line, i) => (
+              <p key={i} className="text-sm leading-relaxed pdf-avoid-break" style={{ color: '#6b7280' }}>
+                {line || "\u00A0"}
+              </p>
+            ))}
+          </div>
         </div>
       )}
 
       {/* Footer */}
       {companySettings.footerText && (
-        <div className="px-8 py-4 text-center border-t" style={{ backgroundColor: '#f9fafb', borderColor: '#e5e7eb' }}>
+        <div className="px-8 py-4 text-center border-t rounded-b-2xl pdf-avoid-break" style={{ backgroundColor: '#f9fafb', borderColor: '#e5e7eb' }}>
           <p className="text-sm" style={{ color: '#6b7280' }}>{companySettings.footerText}</p>
         </div>
       )}

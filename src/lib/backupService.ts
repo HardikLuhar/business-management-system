@@ -8,6 +8,7 @@ import Database from "better-sqlite3";
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 const APP_VERSION = "1.0.0";
+const SQLITE_HEADER = "SQLite format 3\0";
 
 /** Returns the AppData backup directory for storing backups */
 export function getBackupDir(): string {
@@ -18,22 +19,42 @@ export function getBackupDir(): string {
   return appDataDir;
 }
 
-/** Get the project root (where dev.db lives) */
+/** Get the project root */
 function getProjectRoot(): string {
   return process.cwd();
 }
 
 /**
+ * Validates that a ZIP entry name is safe (prevents Zip Slip / path traversal)
+ * and only permits expected archive paths.
+ */
+function isSafeZipEntryName(entryName: string): boolean {
+  if (!entryName || entryName.includes("\0")) return false;
+  if (entryName.startsWith("/") || entryName.startsWith("\\")) return false;
+  if (/^[a-zA-Z]:/.test(entryName)) return false;
+
+  const normalized = entryName.replace(/\\/g, "/");
+  const segments = normalized.split("/");
+  if (segments.some((seg) => seg === ".." || seg === ".")) return false;
+
+  if (normalized === "database.db" || normalized === "metadata.json") {
+    return true;
+  }
+  if (normalized === "uploads/" || normalized.startsWith("uploads/")) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Creates a safe snapshot copy of the SQLite database using VACUUM INTO.
  * This is safe to call even while the database is being written to (WAL mode).
- * Returns the path to the temporary snapshot file.
  */
 function createSafeDatabaseSnapshot(destPath: string): void {
   const dbPath = getDbPath();
   if (!fs.existsSync(dbPath)) {
     throw new Error("Database file not found");
   }
-  // VACUUM INTO creates a consistent snapshot even during concurrent writes
   const db = new Database(dbPath, { readonly: true });
   try {
     db.exec(`VACUUM INTO '${destPath.replace(/'/g, "''")}'`);
@@ -59,7 +80,6 @@ export async function createLocalBackup(
     const projectRoot = getProjectRoot();
     const backupDir = getBackupDir();
 
-    // Generate filename: 2027-07-18_020000.zip
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, "0");
     const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -67,7 +87,6 @@ export async function createLocalBackup(
     const filename = `${dateStr}_${timeStr}.zip`;
     const filepath = path.join(backupDir, filename);
 
-    // Ensure we never overwrite an existing backup
     if (fs.existsSync(filepath)) {
       const altFilename = `${dateStr}_${timeStr}_${Date.now()}.zip`;
       const altFilepath = path.join(backupDir, altFilename);
@@ -79,7 +98,6 @@ export async function createLocalBackup(
     const errorMsg = err instanceof Error ? err.message : "Unknown error";
     console.error("[Backup] Failed to create backup:", errorMsg);
 
-    // Log failure to history
     try {
       await prisma.backupHistory.create({
         data: {
@@ -93,7 +111,6 @@ export async function createLocalBackup(
         },
       });
     } catch {
-      // If even logging fails, just console.error
       console.error("[Backup] Failed to log backup failure to DB");
     }
 
@@ -115,27 +132,28 @@ async function _createZipBackup(
     createSafeDatabaseSnapshot(tempDbPath);
     zip.addLocalFile(tempDbPath, "", "database.db");
   } catch (snapshotErr) {
-    // Fallback: direct copy if VACUUM INTO fails (e.g. very old SQLite)
     console.warn("[Backup] VACUUM INTO failed, falling back to direct copy:", snapshotErr);
     const dbPath = getDbPath();
     if (fs.existsSync(dbPath)) {
       zip.addLocalFile(dbPath, "", "database.db");
     }
   } finally {
-    // Clean up temp snapshot
     if (fs.existsSync(tempDbPath)) {
       try { fs.unlinkSync(tempDbPath); } catch { /* ignore */ }
     }
   }
 
-  // 2. Add uploads directory (all uploaded files)
-  const uploadsDir = path.join(projectRoot, "public", "uploads");
-  if (fs.existsSync(uploadsDir)) {
-    _addDirectoryToZip(zip, uploadsDir, "uploads");
+  // 2. Add uploads directory (both runtime uploads/ and legacy public/uploads/)
+  const runtimeUploadsDir = path.join(projectRoot, "uploads");
+  if (fs.existsSync(runtimeUploadsDir)) {
+    _addDirectoryToZip(zip, runtimeUploadsDir, "uploads");
+  }
+  const legacyUploadsDir = path.join(projectRoot, "public", "uploads");
+  if (fs.existsSync(legacyUploadsDir)) {
+    _addDirectoryToZip(zip, legacyUploadsDir, "uploads");
   }
 
   // 3. Add metadata
-  // Fetch company name dynamically for metadata
   let creatorName = "Business Manager Backup System";
   try {
     const settings = await prisma.companySettings.findFirst();
@@ -155,18 +173,15 @@ async function _createZipBackup(
   const tempPath = filepath + ".tmp";
   zip.writeZip(tempPath);
 
-  // Verify temp file exists and is valid
   if (!fs.existsSync(tempPath)) {
     throw new Error("Failed to write temporary backup file");
   }
 
-  // Rename temp to final
   fs.renameSync(tempPath, filepath);
 
   const stats = fs.statSync(filepath);
   const sizeBytes = stats.size;
 
-  // Log to backup history
   const historyRecord = await prisma.backupHistory.create({
     data: {
       filename,
@@ -180,7 +195,6 @@ async function _createZipBackup(
 
   console.log(`[Backup] ${backupType} backup created: ${filename} (${(sizeBytes / 1024 / 1024).toFixed(2)} MB)`);
 
-  // Attempt cloud upload in background (non-blocking)
   tryCloudUpload(historyRecord.id).catch((err) => {
     console.error(`[Backup] Cloud upload failed for ${filename}:`, err);
   });
@@ -222,16 +236,48 @@ export function validateBackup(zipPath: string): ValidationResult {
     const entries = zip.getEntries();
     const entryNames = entries.map((e) => e.entryName);
 
-    // Check required files
+    // Security: Reject any unsafe entry paths (Zip Slip / unexpected files)
+    for (const entry of entries) {
+      if (!isSafeZipEntryName(entry.entryName)) {
+        errors.push(`Unsafe or disallowed archive entry: ${entry.entryName}`);
+      }
+    }
+
     if (!entryNames.includes("database.db")) {
       errors.push("Missing database.db in backup");
+    } else {
+      const dbEntry = zip.getEntry("database.db");
+      const dbBuf = dbEntry?.getData();
+      if (!dbBuf || dbBuf.length < 100 || dbBuf.subarray(0, 16).toString("utf8") !== SQLITE_HEADER) {
+        errors.push("database.db is not a valid SQLite database");
+      } else {
+        // Verify SQLite database integrity on a temporary file
+        const tmpVerifyPath = path.join(os.tmpdir(), `bm_verify_${Date.now()}_${Math.random().toString(36).slice(2)}.db`);
+        try {
+          fs.writeFileSync(tmpVerifyPath, dbBuf);
+          const testDb = new Database(tmpVerifyPath, { readonly: true });
+          try {
+            const check = testDb.pragma("integrity_check") as Array<{ integrity_check?: string }>;
+            if (!check?.[0] || check[0].integrity_check !== "ok") {
+              errors.push("database.db failed SQLite integrity check");
+            }
+          } finally {
+            testDb.close();
+          }
+        } catch {
+          errors.push("database.db could not be opened or verified");
+        } finally {
+          if (fs.existsSync(tmpVerifyPath)) {
+            try { fs.unlinkSync(tmpVerifyPath); } catch { /* ignore */ }
+          }
+        }
+      }
     }
 
     if (!entryNames.includes("metadata.json")) {
       errors.push("Missing metadata.json in backup");
     }
 
-    // Parse metadata if exists
     let metadata: Record<string, unknown> | undefined;
     const metaEntry = zip.getEntry("metadata.json");
     if (metaEntry) {
@@ -251,7 +297,7 @@ export function validateBackup(zipPath: string): ValidationResult {
 // ─── Restore Backup ─────────────────────────────────────────────────────────────
 
 export async function restoreBackup(zipPath: string): Promise<{ success: boolean; error?: string }> {
-  // 1. Validate first
+  // 1. Strict validation (Zip Slip + SQLite integrity check)
   const validation = validateBackup(zipPath);
   if (!validation.valid) {
     return { success: false, error: `Validation failed: ${validation.errors.join(", ")}` };
@@ -261,49 +307,83 @@ export async function restoreBackup(zipPath: string): Promise<{ success: boolean
     const projectRoot = getProjectRoot();
     const zip = new AdmZip(zipPath);
 
-    // 2. Restore database
+    // 2. Create a full safety backup before overwriting live database
+    const safetyDir = getBackupDir();
+    const safetyPath = path.join(safetyDir, `pre_restore_safety_${Date.now()}.zip`);
+    try {
+      const safetyZip = new AdmZip();
+      const tempSafetyDb = safetyPath + ".db.tmp";
+      try {
+        createSafeDatabaseSnapshot(tempSafetyDb);
+        safetyZip.addLocalFile(tempSafetyDb, "", "database.db");
+      } finally {
+        if (fs.existsSync(tempSafetyDb)) {
+          try { fs.unlinkSync(tempSafetyDb); } catch { /* ignore */ }
+        }
+      }
+      safetyZip.addFile(
+        "metadata.json",
+        Buffer.from(JSON.stringify({ backupDate: new Date().toISOString(), backupType: "PreRestoreSafety", softwareVersion: APP_VERSION }, null, 2))
+      );
+      safetyZip.writeZip(safetyPath);
+    } catch (safetyErr) {
+      console.warn("[Backup] Could not create full pre-restore ZIP safety backup:", safetyErr);
+    }
+
+    // 3. Restore database safely (handling WAL sidecar files)
     const dbEntry = zip.getEntry("database.db");
     if (dbEntry) {
       const dbPath = getDbPath();
       const dbBackupPath = dbPath + ".pre-restore-backup";
+      const walPath = dbPath + "-wal";
+      const shmPath = dbPath + "-shm";
 
-      // Create a safety backup of current database before overwriting
+      await prisma.$disconnect();
+
       if (fs.existsSync(dbPath)) {
         fs.copyFileSync(dbPath, dbBackupPath);
       }
 
       try {
-        fs.writeFileSync(dbPath, dbEntry.getData());
+        if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
+        if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
+
+        const tmpWritePath = dbPath + ".restoring.tmp";
+        fs.writeFileSync(tmpWritePath, dbEntry.getData());
+        fs.renameSync(tmpWritePath, dbPath);
       } catch (err) {
-        // Rollback: restore the pre-restore backup
         if (fs.existsSync(dbBackupPath)) {
           fs.copyFileSync(dbBackupPath, dbPath);
         }
         throw err;
       }
 
-      // Clean up the safety backup on success
       if (fs.existsSync(dbBackupPath)) {
         fs.unlinkSync(dbBackupPath);
       }
     }
 
-    // 3. Restore uploads directory
-    const uploadsDir = path.join(projectRoot, "public", "uploads");
-    const uploadEntries = zip.getEntries().filter((e) => e.entryName.startsWith("uploads/"));
+    // 4. Restore uploads into runtime uploads/ directory with strict path confinement
+    const uploadsDir = path.resolve(projectRoot, "uploads");
+    const uploadEntries = zip.getEntries().filter((e) => e.entryName.replace(/\\/g, "/").startsWith("uploads/"));
 
     if (uploadEntries.length > 0) {
-      // Ensure uploads dir exists
       if (!fs.existsSync(uploadsDir)) {
         fs.mkdirSync(uploadsDir, { recursive: true });
       }
 
-      // Extract upload files
       for (const entry of uploadEntries) {
         if (entry.isDirectory) continue;
-        const relativePath = entry.entryName.replace("uploads/", "");
+        const normalized = entry.entryName.replace(/\\/g, "/");
+        if (!isSafeZipEntryName(normalized)) continue;
+        const relativePath = normalized.slice("uploads/".length);
         if (!relativePath) continue;
-        const targetPath = path.join(uploadsDir, relativePath);
+
+        const targetPath = path.resolve(uploadsDir, relativePath);
+        if (!targetPath.startsWith(uploadsDir + path.sep)) {
+          throw new Error(`Blocked unsafe upload restore path: ${entry.entryName}`);
+        }
+
         const targetDir = path.dirname(targetPath);
         if (!fs.existsSync(targetDir)) {
           fs.mkdirSync(targetDir, { recursive: true });
@@ -336,14 +416,12 @@ export async function applyRetentionPolicy(): Promise<void> {
 
     if (allBackups.length === 0) return;
 
-    // Keep the last N daily backups
     const dailyToKeep = allBackups.slice(0, retainDaily);
     const remaining = allBackups.slice(retainDaily);
 
-    // From the remaining, keep one per month (the latest one per month) up to retainMonthly
     const monthlyMap = new Map<string, typeof allBackups[0]>();
     for (const backup of remaining) {
-      const monthKey = backup.backupDate.toISOString().slice(0, 7); // YYYY-MM
+      const monthKey = backup.backupDate.toISOString().slice(0, 7);
       if (!monthlyMap.has(monthKey)) {
         monthlyMap.set(monthKey, backup);
       }
@@ -355,10 +433,8 @@ export async function applyRetentionPolicy(): Promise<void> {
       ...monthlyToKeep.map((b) => b.id),
     ]);
 
-    // Delete backups not in the keep set
     for (const backup of allBackups) {
       if (!keepIds.has(backup.id)) {
-        // Delete the file
         if (fs.existsSync(backup.filepath)) {
           try {
             fs.unlinkSync(backup.filepath);
@@ -366,7 +442,6 @@ export async function applyRetentionPolicy(): Promise<void> {
             console.error(`[Backup] Failed to delete backup file: ${backup.filepath}`);
           }
         }
-        // Delete the DB record
         await prisma.backupHistory.delete({ where: { id: backup.id } });
       }
     }
@@ -390,12 +465,10 @@ export async function deleteBackupById(id: number): Promise<{ success: boolean; 
     const backup = await prisma.backupHistory.findUnique({ where: { id } });
     if (!backup) return { success: false, error: "Backup not found" };
 
-    // Delete file
     if (fs.existsSync(backup.filepath)) {
       fs.unlinkSync(backup.filepath);
     }
 
-    // Delete record
     await prisma.backupHistory.delete({ where: { id } });
     return { success: true };
   } catch (err) {
@@ -435,24 +508,20 @@ export async function updateBackupSettings(data: {
 export async function getBackupStatus() {
   const settings = await getBackupSettings();
 
-  // Last successful local backup
   const lastLocal = await prisma.backupHistory.findFirst({
     where: { status: "Success" },
     orderBy: { backupDate: "desc" },
   });
 
-  // Last successful cloud backup
   const lastCloud = await prisma.backupHistory.findFirst({
     where: { cloudStatus: "Uploaded" },
     orderBy: { backupDate: "desc" },
   });
 
-  // Pending uploads count
   const pendingCount = await prisma.backupHistory.count({
     where: { cloudStatus: "Pending" },
   });
 
-  // Next backup time
   let nextBackup: string | null = null;
   if (settings.backupFrequency !== "manual") {
     const [h, m] = (settings.backupTime || "02:00").split(":").map(Number);
@@ -468,18 +537,18 @@ export async function getBackupStatus() {
   return {
     local: lastLocal
       ? {
-        status: "Success" as const,
-        date: lastLocal.backupDate.toISOString(),
-        filename: lastLocal.filename,
-        sizeBytes: lastLocal.sizeBytes,
-      }
+          status: "Success" as const,
+          date: lastLocal.backupDate.toISOString(),
+          filename: lastLocal.filename,
+          sizeBytes: lastLocal.sizeBytes,
+        }
       : null,
     cloud: lastCloud
       ? {
-        status: "Uploaded" as const,
-        date: lastCloud.backupDate.toISOString(),
-        filename: lastCloud.filename,
-      }
+          status: "Uploaded" as const,
+          date: lastCloud.backupDate.toISOString(),
+          filename: lastCloud.filename,
+        }
       : null,
     cloudEnabled: settings.cloudEnabled,
     googleConnected: settings.googleConnected,

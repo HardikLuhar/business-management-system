@@ -11,8 +11,11 @@ import {
   Filter,
   Plus,
   PenLine,
+  Receipt,
+  Loader2,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
+import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 import { useRouter } from "next/navigation";
 
 interface SessionSummary {
@@ -43,29 +46,28 @@ export default function QuotationsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  const [convertingId, setConvertingId] = useState<number | null>(null);
   const { showToast } = useToast();
   const router = useRouter();
 
-  const fetchQuotations = useCallback(async () => {
+  const fetchQuotations = useCallback(async (q: string, st: string) => {
     try {
       const params = new URLSearchParams();
-      if (search) params.set("search", search);
-      if (filterStatus) params.set("status", filterStatus);
+      if (q) params.set("search", q);
+      if (st) params.set("status", st);
       const res = await fetch(`/api/quotations?${params}`);
       const data = await res.json();
-      setQuotations(data);
+      setQuotations(Array.isArray(data) ? data : []);
     } catch {
       showToast("Failed to load quotations", "error");
     }
     setLoading(false);
-  }, [search, filterStatus, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
-    fetchQuotations();
-  }, [fetchQuotations]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => fetchQuotations(), 300);
+    const timer = setTimeout(() => {
+      fetchQuotations(search, filterStatus);
+    }, search ? 300 : 0);
     return () => clearTimeout(timer);
   }, [search, filterStatus, fetchQuotations]);
 
@@ -74,9 +76,32 @@ export default function QuotationsPage() {
     try {
       await fetch(`/api/quotations/${id}`, { method: "DELETE" });
       showToast("Quotation deleted!");
-      fetchQuotations();
+      fetchQuotations(search, filterStatus);
     } catch {
       showToast("Failed to delete", "error");
+    }
+  };
+
+  const convertToBill = async (id: number) => {
+    if (convertingId !== null) return;
+    setConvertingId(id);
+    try {
+      const res = await fetch(`/api/quotations/${id}/convert-to-bill`, { method: "POST" });
+      const text = await res.text();
+      let data: { bill?: { id: number; billNumber: string }; error?: string } = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error("Server returned an invalid response");
+      }
+      if (!res.ok || !data.bill?.id) {
+        throw new Error(data.error || "Failed to convert to bill");
+      }
+      showToast(`Bill ${data.bill.billNumber} created!`);
+      router.push(`/bills/${data.bill.id}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to convert to bill", "error");
+      setConvertingId(null);
     }
   };
 
@@ -111,7 +136,10 @@ export default function QuotationsPage() {
         otherChargesNote: original.otherChargesNote,
         extraNotes: original.extraNotes,
         terms: original.terms,
+        quotationType: original.quotationType,
         showPricingTotal: original.showPricingTotal,
+        isDirectTotal: Boolean(original.isDirectTotal),
+        directTotal: original.directTotal || 0,
         status: "Draft",
       };
 
@@ -123,7 +151,7 @@ export default function QuotationsPage() {
 
       if (createRes.ok) {
         showToast("Quotation duplicated!");
-        fetchQuotations();
+        fetchQuotations(search, filterStatus);
       }
     } catch {
       showToast("Failed to duplicate", "error");
@@ -148,7 +176,6 @@ export default function QuotationsPage() {
     }
   };
 
-  // Helper to get aggregated info from sessions
   const getSessionSummary = (q: QuotationListItem) => {
     let totalGuests = 0;
     let sessionCount = 0;
@@ -163,7 +190,6 @@ export default function QuotationsPage() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto">
-      {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <div className="flex items-center gap-3 mb-2">
@@ -180,17 +206,15 @@ export default function QuotationsPage() {
         </Link>
       </div>
 
-      {/* Search & Filter */}
       <div className="glass-card p-4 mb-6 flex items-center gap-4">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="form-input pl-10"
-            placeholder="Search by quotation number, client, or venue..."
-          />
-        </div>
+        <GujaratiTextInput
+          wrapperClassName="relative flex-1"
+          leadingIcon={<Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300" />}
+          value={search}
+          onValueChange={setSearch}
+          className="form-input pl-10"
+          placeholder="Search by quotation number, client, or venue..."
+        />
         <div className="relative">
           <Filter size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300" />
           <select
@@ -207,7 +231,6 @@ export default function QuotationsPage() {
         </div>
       </div>
 
-      {/* Table */}
       {loading ? (
         <div className="text-center py-12 text-surface-200">Loading...</div>
       ) : quotations.length === 0 ? (
@@ -272,6 +295,14 @@ export default function QuotationsPage() {
                     </td>
                     <td>
                       <div className="flex items-center gap-1 justify-end">
+                        <button
+                          onClick={() => convertToBill(q.id)}
+                          disabled={convertingId !== null}
+                          className="btn-icon text-cyan-400 hover:text-cyan-300 disabled:opacity-50"
+                          title="Convert to Bill"
+                        >
+                          {convertingId === q.id ? <Loader2 size={14} className="animate-spin" /> : <Receipt size={14} />}
+                        </button>
                         <Link href={`/quotations/${q.id}/edit`} className="btn-icon" title="Edit">
                           <PenLine size={14} />
                         </Link>

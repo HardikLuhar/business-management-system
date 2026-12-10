@@ -5,35 +5,61 @@ import { downloadBackupFromDrive } from "@/lib/googleDriveService";
 import path from "path";
 import fs from "fs";
 
-// POST - Restore from a backup (by backup history ID or file path)
+// POST - Restore from a backup (by verified backupId in history OR uploaded .zip file)
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const { backupId, filepath, source } = body as {
-      backupId?: number;
-      filepath?: string;
-      source?: "local" | "cloud";
-    };
+  let tempUploadedZip: string | null = null;
 
+  try {
+    const contentType = request.headers.get("content-type") || "";
     let zipPath: string | undefined;
 
-    if (backupId) {
-      // Restore from a backup in history
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await request.formData();
+      const file = formData.get("file") as File | null;
+      if (!file) {
+        return NextResponse.json({ error: "No backup ZIP file provided" }, { status: 400 });
+      }
+      if (!file.name.toLowerCase().endsWith(".zip")) {
+        return NextResponse.json({ error: "Only .zip backup files are allowed" }, { status: 400 });
+      }
+      const backupDir = getBackupDir();
+      tempUploadedZip = path.join(backupDir, `uploaded_restore_${Date.now()}.zip`);
+      const bytes = await file.arrayBuffer();
+      fs.writeFileSync(tempUploadedZip, Buffer.from(bytes));
+      zipPath = tempUploadedZip;
+    } else {
+      const body = await request.json();
+      const { backupId, source } = body as {
+        backupId?: number;
+        source?: "local" | "cloud";
+      };
+
+      if (!backupId || typeof backupId !== "number") {
+        return NextResponse.json(
+          { error: "Provide a valid backupId or upload a .zip backup file" },
+          { status: 400 }
+        );
+      }
+
       const backup = await prisma.backupHistory.findUnique({ where: { id: backupId } });
       if (!backup) {
         return NextResponse.json({ error: "Backup not found" }, { status: 404 });
       }
 
-      // Check if local file exists
-      if (fs.existsSync(backup.filepath)) {
-        zipPath = backup.filepath;
-      } else if (backup.cloudFileId && (source === "cloud" || !fs.existsSync(backup.filepath))) {
-        // Download from cloud if local file is missing
+      const backupDir = path.resolve(getBackupDir());
+      const resolvedLocalPath = backup.filepath ? path.resolve(backup.filepath) : "";
+      const isInsideBackupDir =
+        resolvedLocalPath.startsWith(backupDir + path.sep) && fs.existsSync(resolvedLocalPath);
+
+      if (isInsideBackupDir && source !== "cloud") {
+        zipPath = resolvedLocalPath;
+      } else if (backup.cloudFileId && (source === "cloud" || !isInsideBackupDir)) {
         try {
-          const tempDir = getBackupDir();
-          const tempPath = path.join(tempDir, `cloud_restore_${backup.filename}`);
+          const safeFilename = path.basename(backup.filename || `backup_${backup.id}.zip`);
+          const tempPath = path.join(backupDir, `cloud_restore_${safeFilename}`);
           await downloadBackupFromDrive(backup.cloudFileId, tempPath);
           zipPath = tempPath;
+          tempUploadedZip = tempPath;
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : "Download failed";
           return NextResponse.json(
@@ -47,16 +73,9 @@ export async function POST(request: NextRequest) {
           { status: 404 }
         );
       }
-    } else if (filepath) {
-      zipPath = filepath;
-    } else {
-      return NextResponse.json(
-        { error: "Provide either backupId or filepath" },
-        { status: 400 }
-      );
     }
 
-    // 1. Validate
+    // 1. Validate ZIP structure, path safety, and SQLite integrity
     const validation = validateBackup(zipPath);
     if (!validation.valid) {
       return NextResponse.json(
@@ -68,7 +87,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Restore
+    // 2. Restore safely (creates pre-restore safety backup first)
     const result = await restoreBackup(zipPath);
 
     if (!result.success) {
@@ -80,7 +99,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "Backup restored successfully. Please restart the application.",
+      message: "Backup restored successfully. Please refresh or restart the application.",
       metadata: validation.metadata,
     });
   } catch (error) {
@@ -89,6 +108,13 @@ export async function POST(request: NextRequest) {
       { error: "Failed to restore backup" },
       { status: 500 }
     );
+  } finally {
+    if (tempUploadedZip && fs.existsSync(tempUploadedZip)) {
+      try {
+        fs.unlinkSync(tempUploadedZip);
+      } catch {
+        /* ignore */
+      }
+    }
   }
 }
-

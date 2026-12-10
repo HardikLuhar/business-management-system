@@ -1,15 +1,15 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState, useCallback, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
 
 interface PortalDropdownProps {
   isOpen: boolean;
   onClose: () => void;
-  triggerRef: React.RefObject<HTMLElement | null>;
-  children: React.ReactNode;
-  width?: number; // Custom width in pixels
-  className?: string; // Additional classes for the container
+  triggerRef: RefObject<HTMLElement | null>;
+  children: ReactNode;
+  width?: number;
+  className?: string;
 }
 
 export function PortalDropdown({
@@ -22,31 +22,22 @@ export function PortalDropdown({
 }: PortalDropdownProps) {
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-    return () => setMounted(false);
-  }, []);
-
-  const updateCoords = () => {
+  const updateCoords = useCallback(() => {
     if (!triggerRef.current) return;
     const triggerRect = triggerRef.current.getBoundingClientRect();
-    
-    // Calculate right-aligned left coordinate
+
     let left = triggerRect.right - width;
-    let top = triggerRect.bottom + 8; // 8px margin below trigger
-    
-    // Viewport boundary checks
+    let top = triggerRect.bottom + 8;
+
     if (left < 16) {
       left = Math.max(16, triggerRect.left);
     }
-    
+
     if (left + width > window.innerWidth - 16) {
       left = window.innerWidth - width - 16;
     }
-    
-    // If it goes off-screen to the bottom, render it above the trigger
+
     if (dropdownRef.current) {
       const dropdownHeight = dropdownRef.current.offsetHeight;
       if (top + dropdownHeight > window.innerHeight - 16) {
@@ -55,32 +46,22 @@ export function PortalDropdown({
     }
 
     setCoords({ top, left });
-  };
+  }, [triggerRef, width]);
 
-  // Recalculate on mount/open/scroll/resize
   useEffect(() => {
     if (!isOpen) return;
-    
-    updateCoords();
-    
-    // Use capture phase to catch scroll events in scrollable containers
+
+    const rafId = requestAnimationFrame(updateCoords);
     window.addEventListener("scroll", updateCoords, true);
     window.addEventListener("resize", updateCoords, true);
-    
+
     return () => {
+      cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", updateCoords, true);
       window.removeEventListener("resize", updateCoords, true);
     };
-  }, [isOpen, width]);
+  }, [isOpen, updateCoords, children]);
 
-  // Also update coordinates when children/dropdown ref rendering completes
-  useEffect(() => {
-    if (isOpen) {
-      updateCoords();
-    }
-  }, [isOpen, children]);
-
-  // Click outside handler
   useEffect(() => {
     if (!isOpen) return;
 
@@ -94,24 +75,29 @@ export function PortalDropdown({
       onClose();
     };
 
-    document.addEventListener("mousedown", handleOutsideClick);
+    const timer = setTimeout(() => {
+      document.addEventListener("mousedown", handleOutsideClick);
+    }, 0);
+
     return () => {
+      clearTimeout(timer);
       document.removeEventListener("mousedown", handleOutsideClick);
     };
   }, [isOpen, onClose, triggerRef]);
 
-  if (!mounted || !isOpen) return null;
+  if (typeof document === "undefined" || !isOpen) return null;
 
   return createPortal(
     <div
       ref={dropdownRef}
-      className={`fixed z-[9999] glass-card rounded-xl p-2 animate-fade-in shadow-xl select-none ${className}`}
       style={{
-        width: `${width}px`,
+        position: "fixed",
         top: coords ? `${coords.top}px` : "-9999px",
         left: coords ? `${coords.left}px` : "-9999px",
-        transform: "none",
+        width: `${width}px`,
+        zIndex: 9999,
       }}
+      className={`rounded-xl bg-surface-700 border border-surface-500/40 shadow-2xl p-1.5 backdrop-blur-md animate-fade-in ${className}`}
     >
       {children}
     </div>,

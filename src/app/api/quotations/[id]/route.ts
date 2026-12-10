@@ -24,6 +24,27 @@ export async function GET(
               },
             },
           },
+          orderBy: { date: "asc" },
+        },
+        bills: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            billNumber: true,
+            billDate: true,
+            finalAmount: true,
+            payments: {
+              where: { deletedAt: null },
+              select: { amount: true },
+            },
+          },
+        },
+        cashBookEntries: {
+          where: { deletedAt: null },
+          include: {
+            cashBookDay: { select: { date: true } },
+          },
+          orderBy: { createdAt: "desc" },
         },
       },
     });
@@ -74,6 +95,8 @@ export async function PUT(
         extraNotes: body.extraNotes || "",
         terms: body.terms,
         showPricingTotal: body.showPricingTotal !== undefined ? body.showPricingTotal : true,
+        isDirectTotal: Boolean(body.isDirectTotal),
+        directTotal: Number(body.directTotal) || 0,
         status: body.status,
         days: {
           create: (body.days || []).map((day: {
@@ -160,7 +183,7 @@ export async function PUT(
     const changes = computeChanges(
       oldQuotation as unknown as Record<string, unknown>,
       quotation as unknown as Record<string, unknown>,
-      ["venue", "eventType", "decorationCharge", "liveCounterCharge", "otherCharges", "status"]
+      ["venue", "eventType", "decorationCharge", "liveCounterCharge", "otherCharges", "isDirectTotal", "directTotal", "status"]
     );
     await writeAuditLog({
       entityType: "Quotation",

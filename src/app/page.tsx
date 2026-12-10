@@ -18,6 +18,8 @@ import {
   CloudUpload,
   HardDrive,
   CheckCircle2,
+  CalendarDays,
+  AlertCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -27,6 +29,8 @@ interface Stats {
   totalCategories: number;
   totalClients: number;
   totalBills: number;
+  pendingDuesTotal: number;
+  pendingBillsCount: number;
   cashBookToday: {
     totalIncome: number;
     totalExpense: number;
@@ -62,12 +66,36 @@ const dashboardCards = [
     iconBg: "bg-brand-500/20",
   },
   {
+    href: "/calendar",
+    label: "Event Calendar",
+    description: "View booked event dates and guest counts",
+    icon: CalendarDays,
+    gradient: "from-violet-600 to-violet-400",
+    iconBg: "bg-violet-500/20",
+  },
+  {
     href: "/quotations",
     label: "Previous Quotations",
-    description: "View, search, and manage all quotations",
+    description: "View, search, convert to bill, and manage quotations",
     icon: FileText,
     gradient: "from-blue-600 to-blue-400",
     iconBg: "bg-blue-500/20",
+  },
+  {
+    href: "/bills/new",
+    label: "Create New Bill",
+    description: "Generate an invoice and track part payments",
+    icon: Receipt,
+    gradient: "from-cyan-600 to-cyan-400",
+    iconBg: "bg-cyan-500/20",
+  },
+  {
+    href: "/cashbook",
+    label: "Cash Book",
+    description: "Track daily income, expenses & event profit",
+    icon: Wallet,
+    gradient: "from-teal-600 to-teal-400",
+    iconBg: "bg-teal-500/20",
   },
   {
     href: "/food-items",
@@ -86,25 +114,9 @@ const dashboardCards = [
     iconBg: "bg-amber-500/20",
   },
   {
-    href: "/bills/new",
-    label: "Create New Bill",
-    description: "Generate a professional invoice",
-    icon: Receipt,
-    gradient: "from-cyan-600 to-cyan-400",
-    iconBg: "bg-cyan-500/20",
-  },
-  {
-    href: "/cashbook",
-    label: "Cash Book",
-    description: "Track daily income and expenses",
-    icon: Wallet,
-    gradient: "from-teal-600 to-teal-400",
-    iconBg: "bg-teal-500/20",
-  },
-  {
     href: "/settings",
     label: "Company Settings",
-    description: "Update company information and branding",
+    description: "Update company info, backups & account security",
     icon: Settings,
     gradient: "from-purple-600 to-purple-400",
     iconBg: "bg-purple-500/20",
@@ -118,26 +130,36 @@ export default function DashboardPage() {
     totalCategories: 0,
     totalClients: 0,
     totalBills: 0,
+    pendingDuesTotal: 0,
+    pendingBillsCount: 0,
     cashBookToday: { totalIncome: 0, totalExpense: 0, netAmount: 0 },
   });
   const [companyName, setCompanyName] = useState("Your Business");
   const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null);
 
   useEffect(() => {
+    let active = true;
     fetch("/api/stats")
       .then((res) => res.json())
-      .then((data) => setStats(data))
+      .then((data) => {
+        if (active) setStats(data);
+      })
       .catch(() => {});
     fetch("/api/settings")
       .then((res) => res.json())
       .then((data) => {
-        if (data.companyName) setCompanyName(data.companyName);
+        if (active && data.companyName) setCompanyName(data.companyName);
       })
       .catch(() => {});
     fetch("/api/backup/status")
       .then((res) => res.json())
-      .then((data) => setBackupStatus(data))
+      .then((data) => {
+        if (active) setBackupStatus(data);
+      })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const cb = stats.cashBookToday || { totalIncome: 0, totalExpense: 0, netAmount: 0 };
@@ -158,7 +180,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Stats Bar */}
-      <div className="grid grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
         {[
           { label: "Quotations", value: stats.totalQuotations, icon: FileText },
           { label: "Bills", value: stats.totalBills, icon: Receipt },
@@ -178,43 +200,64 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      {/* Cash Book Today Card */}
-      <Link href="/cashbook" className="block mb-10 group">
-        <div className="glass-card p-5 relative overflow-hidden transition-all duration-300 hover:border-teal-500/40 hover:shadow-lg hover:shadow-teal-500/5" style={{ transform: "none" }}>
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400" />
-          <div className="flex items-center gap-2 mb-4">
-            <Wallet size={18} className="text-teal-400" />
-            <h3 className="text-sm font-semibold text-white">Overall Cash Book</h3>
-            <ArrowRight size={14} className="text-surface-300 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+      {/* Pending Bill Dues + Overall Cash Book */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-10">
+        <Link href="/bills" className="block group">
+          <div className="glass-card p-5 h-full relative overflow-hidden transition-all duration-300 hover:border-amber-500/40" style={{ transform: "none" }}>
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-400" />
+            <div className="flex items-center gap-2 mb-4">
+              <AlertCircle size={18} className="text-amber-400" />
+              <h3 className="text-sm font-semibold text-white">Pending Bill Dues</h3>
+              <ArrowRight size={14} className="text-surface-300 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <p className={`text-2xl font-bold tabular-nums ${stats.pendingDuesTotal > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+              {formatCurrency(stats.pendingDuesTotal || 0)}
+            </p>
+            <p className="text-xs text-surface-200 mt-1">
+              {stats.pendingBillsCount > 0
+                ? `${stats.pendingBillsCount} ${stats.pendingBillsCount === 1 ? "bill" : "bills"} awaiting payment`
+                : "All bills are fully paid"}
+            </p>
           </div>
-          <div className="grid grid-cols-3 gap-6">
-            <div>
-              <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
-                <TrendingUp size={12} className="text-emerald-400" /> Income
-              </span>
-              <p className="text-xl font-bold text-emerald-400 mt-1 tabular-nums">
-                {formatCurrency(cb.totalIncome)}
-              </p>
+        </Link>
+
+        <Link href="/cashbook" className="block lg:col-span-2 group">
+          <div className="glass-card p-5 h-full relative overflow-hidden transition-all duration-300 hover:border-teal-500/40 hover:shadow-lg hover:shadow-teal-500/5" style={{ transform: "none" }}>
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400" />
+            <div className="flex items-center gap-2 mb-4">
+              <Wallet size={18} className="text-teal-400" />
+              <h3 className="text-sm font-semibold text-white">Overall Cash Book</h3>
+              <ArrowRight size={14} className="text-surface-300 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
-            <div>
-              <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
-                <TrendingDown size={12} className="text-red-400" /> Expense
-              </span>
-              <p className="text-xl font-bold text-red-400 mt-1 tabular-nums">
-                {formatCurrency(cb.totalExpense)}
-              </p>
-            </div>
-            <div>
-              <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
-                <Wallet size={12} className="text-brand-400" /> Net
-              </span>
-              <p className={`text-xl font-bold mt-1 tabular-nums ${cb.netAmount >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                {formatCurrency(cb.netAmount)}
-              </p>
+            <div className="grid grid-cols-3 gap-6">
+              <div>
+                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <TrendingUp size={12} className="text-emerald-400" /> Income
+                </span>
+                <p className="text-xl font-bold text-emerald-400 mt-1 tabular-nums">
+                  {formatCurrency(cb.totalIncome)}
+                </p>
+              </div>
+              <div>
+                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <TrendingDown size={12} className="text-red-400" /> Expense
+                </span>
+                <p className="text-xl font-bold text-red-400 mt-1 tabular-nums">
+                  {formatCurrency(cb.totalExpense)}
+                </p>
+              </div>
+              <div>
+                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <Wallet size={12} className="text-brand-400" /> Net
+                </span>
+                <p className={`text-xl font-bold mt-1 tabular-nums ${cb.netAmount >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                  {formatCurrency(cb.netAmount)}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      </Link>
+        </Link>
+      </div>
 
       {/* Backup Status Widget */}
       {backupStatus && (
@@ -227,7 +270,6 @@ export default function DashboardPage() {
               <ArrowRight size={14} className="text-surface-300 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
             <div className="grid grid-cols-3 gap-6">
-              {/* Local */}
               <div>
                 <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
                   <HardDrive size={12} className="text-green-400" /> Local Backup
@@ -249,7 +291,6 @@ export default function DashboardPage() {
                 )}
               </div>
 
-              {/* Cloud */}
               <div>
                 <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
                   <Cloud size={12} className="text-sky-400" /> Cloud Backup
@@ -283,7 +324,6 @@ export default function DashboardPage() {
                 )}
               </div>
 
-              {/* Next Backup */}
               <div>
                 <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
                   <Shield size={12} className="text-brand-400" /> Next Backup
@@ -322,6 +362,8 @@ export default function DashboardPage() {
                   style={{
                     color: card.gradient.includes("brand")
                       ? "#f472b6"
+                      : card.gradient.includes("violet")
+                      ? "#a78bfa"
                       : card.gradient.includes("blue")
                       ? "#60a5fa"
                       : card.gradient.includes("emerald")

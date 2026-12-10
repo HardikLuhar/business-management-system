@@ -2,48 +2,34 @@
   "name": "business-manager",
   "version": "1.0.0",
   "private": true,
-  "main": "electron/main.js",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "prisma generate",
-    "electron:dev": "electron .",
-    "electron:build": "next build && electron-builder --win",
-    "electron:pack": "next build && electron-builder --win --dir"
+    "postinstall": "prisma generate"
   },
   "dependencies": {
-    "@hello-pangea/dnd": "^18.0.1",
-    "@hookform/resolvers": "^5.4.0",
     "@prisma/adapter-better-sqlite3": "^7.8.0",
     "@prisma/client": "^7.8.0",
     "adm-zip": "^0.6.0",
     "better-sqlite3": "^12.11.1",
     "docx": "^9.7.1",
-    "file-saver": "^2.0.5",
     "googleapis": "^173.0.0",
     "lucide-react": "^1.25.0",
     "next": "^16.2.10",
     "node-cron": "^4.6.0",
-    "pdf-lib": "^1.17.1",
     "prisma": "^7.8.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-hook-form": "^7.82.0",
-    "xlsx-js-style": "^1.2.0",
-    "zod": "^4.4.3"
+    "xlsx-js-style": "^1.2.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
-    "@types/adm-zip": "^0.5.8",
-    "@types/file-saver": "^2.0.7",
     "@types/node": "^20",
-    "@types/node-cron": "^3.0.11",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "electron": "^43.1.1",
-    "electron-builder": "^26.15.3",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.2.10",
     "tailwindcss": "^4.3.3",
@@ -52,37 +38,5 @@
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"
-  },
-  "build": {
-    "appId": "com.businessmanager.app",
-    "productName": "Business Manager",
-    "directories": {
-      "output": "dist-electron"
-    },
-    "files": [
-      "electron/**/*",
-      ".next/**/*",
-      "node_modules/**/*",
-      "public/**/*",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "dev.db",
-        "to": "dev.db"
-      }
-    ],
-    "win": {
-      "target": ["nsis"],
-      "icon": "electron/icon.ico"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "installerIcon": "electron/icon.ico",
-      "uninstallerIcon": "electron/icon.ico"
-    }
   }
 }

@@ -2,7 +2,19 @@ import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog, computeChanges } from "@/lib/auditLog";
 
-// GET single bill
+function computePaymentSummary(finalAmount: number, payments: { amount: number }[]) {
+  const paidAmount = Math.round(payments.reduce((sum, p) => sum + p.amount, 0) * 100) / 100;
+  const pendingAmount = Math.max(0, Math.round((finalAmount - paidAmount) * 100) / 100);
+  const paymentStatus =
+    finalAmount <= 0 || pendingAmount <= 0
+      ? "Paid"
+      : paidAmount > 0
+      ? "Partial"
+      : "Unpaid";
+  return { paidAmount, pendingAmount, paymentStatus };
+}
+
+// GET single bill with payments
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -15,6 +27,13 @@ export async function GET(
         items: {
           orderBy: { orderIndex: "asc" },
         },
+        payments: {
+          where: { deletedAt: null },
+          orderBy: { paymentDate: "desc" },
+        },
+        quotation: {
+          select: { id: true, quotationNumber: true },
+        },
       },
     });
 
@@ -22,7 +41,10 @@ export async function GET(
       return NextResponse.json({ error: "Bill not found" }, { status: 404 });
     }
 
-    return NextResponse.json(bill);
+    return NextResponse.json({
+      ...bill,
+      ...computePaymentSummary(bill.finalAmount, bill.payments),
+    });
   } catch {
     return NextResponse.json({ error: "Failed to fetch bill" }, { status: 500 });
   }
@@ -38,16 +60,13 @@ export async function PUT(
     const body = await request.json();
     const billId = parseInt(id);
 
-    // Fetch old data for audit
     const oldBill = await prisma.bill.findUnique({ where: { id: billId } });
     if (!oldBill || oldBill.deletedAt) {
       return NextResponse.json({ error: "Bill not found" }, { status: 404 });
     }
 
-    // Delete existing items
     await prisma.billItem.deleteMany({ where: { billId } });
 
-    // Update bill
     const bill = await prisma.bill.update({
       where: { id: billId },
       data: {
@@ -55,6 +74,12 @@ export async function PUT(
         billDate: body.billDate || "",
         customerName: body.customerName || "",
         customerAddress: body.customerAddress || "",
+        quotationId:
+          body.quotationId !== undefined
+            ? body.quotationId
+              ? Number(body.quotationId)
+              : null
+            : oldBill.quotationId,
         totalAmount: body.totalAmount || 0,
         lessAdvance: body.lessAdvance || 0,
         balanceAmount: body.balanceAmount || 0,
@@ -62,6 +87,7 @@ export async function PUT(
         gstPercent: body.gstPercent || 0,
         gstAmount: body.gstAmount || 0,
         finalAmount: body.finalAmount || 0,
+        isDirectTotal: Boolean(body.isDirectTotal),
         amountInWords: body.amountInWords || "",
         notes: body.notes || "",
         items: {
@@ -84,14 +110,17 @@ export async function PUT(
         items: {
           orderBy: { orderIndex: "asc" },
         },
+        payments: {
+          where: { deletedAt: null },
+          orderBy: { paymentDate: "desc" },
+        },
       },
     });
 
-    // Audit log
     const changes = computeChanges(
       oldBill as unknown as Record<string, unknown>,
       bill as unknown as Record<string, unknown>,
-      ["billNumber", "customerName", "totalAmount", "finalAmount", "lessAdvance", "gstEnabled"]
+      ["billNumber", "customerName", "totalAmount", "finalAmount", "lessAdvance", "gstEnabled", "isDirectTotal"]
     );
     await writeAuditLog({
       entityType: "Bill",
@@ -101,7 +130,10 @@ export async function PUT(
       changes,
     });
 
-    return NextResponse.json(bill);
+    return NextResponse.json({
+      ...bill,
+      ...computePaymentSummary(bill.finalAmount, bill.payments),
+    });
   } catch (error) {
     console.error("Failed to update bill:", error);
     return NextResponse.json({ error: "Failed to update bill" }, { status: 500 });
@@ -122,7 +154,6 @@ export async function DELETE(
       return NextResponse.json({ error: "Bill not found" }, { status: 404 });
     }
 
-    // Soft delete — keep the record but mark as deleted
     await prisma.bill.update({
       where: { id: billId },
       data: { deletedAt: new Date() },

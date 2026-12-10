@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 
-type EntityType = "Bill" | "Quotation" | "CashBookEntry" | "Employee";
+type EntityType = "Bill" | "BillPayment" | "Quotation" | "CashBookEntry" | "Employee" | "AdminAuth";
 type Action = "CREATE" | "UPDATE" | "DELETE" | "RESTORE";
 
 interface AuditOptions {

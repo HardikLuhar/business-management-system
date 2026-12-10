@@ -25,6 +25,7 @@ model CompanySettings {
   signatureImage    String?  // base64 encoded signature PNG
   paymentQrCode     String?  // base64 encoded payment QR code image
   paymentInstructions String @default("")
+  gujaratiTyping    Boolean  @default(false)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 }
@@ -94,11 +95,15 @@ model Quotation {
   extraNotes        String          @default("")
   terms             String          @default("")
   showPricingTotal  Boolean         @default(true)
+  isDirectTotal     Boolean         @default(false)
+  directTotal       Float           @default(0)
   status            String          @default("Draft") // Draft, Sent, Accepted, Rejected
   deletedAt         DateTime?       // Soft delete: null = active, set = deleted
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
   days              QuotationDay[]
+  bills             Bill[]
+  cashBookEntries   CashBookEntry[]
 }
 
 model QuotationDay {
@@ -148,24 +153,42 @@ model MenuTemplateItem {
 }
 
 model Bill {
-  id              Int        @id @default(autoincrement())
-  billNumber      String     @unique
-  billDate        String     // YYYY-MM-DD
+  id              Int           @id @default(autoincrement())
+  billNumber      String        @unique
+  billDate        String        // YYYY-MM-DD
   customerName    String
-  customerAddress String     @default("")
-  totalAmount     Float      @default(0)
-  lessAdvance     Float      @default(0)
-  balanceAmount   Float      @default(0)
-  gstEnabled      Boolean    @default(false)
-  gstPercent      Float      @default(0)
-  gstAmount       Float      @default(0)
-  finalAmount     Float      @default(0)
-  amountInWords   String     @default("")
-  notes           String     @default("")
-  deletedAt       DateTime?  // Soft delete: null = active, set = deleted
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  customerAddress String        @default("")
+  quotationId     Int?
+  quotation       Quotation?    @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  totalAmount     Float         @default(0)
+  lessAdvance     Float         @default(0)
+  balanceAmount   Float         @default(0)
+  gstEnabled      Boolean       @default(false)
+  gstPercent      Float         @default(0)
+  gstAmount       Float         @default(0)
+  finalAmount     Float         @default(0)
+  isDirectTotal   Boolean       @default(false)
+  amountInWords   String        @default("")
+  notes           String        @default("")
+  deletedAt       DateTime?     // Soft delete: null = active, set = deleted
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
   items           BillItem[]
+  payments        BillPayment[]
+}
+
+model BillPayment {
+  id              Int       @id @default(autoincrement())
+  billId          Int
+  bill            Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
+  paymentDate     String    // YYYY-MM-DD
+  amount          Float
+  paymentMethod   String    @default("Cash") // "Cash", "UPI", "Bank", "Cheque"
+  referenceNumber String    @default("")
+  notes           String    @default("")
+  deletedAt       DateTime? // Soft delete: null = active, set = deleted
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 }
 
 model BillItem {
@@ -201,9 +224,21 @@ model CashBookEntry {
   amount          Float
   notes           String      @default("")
   attachment      String      @default("") // file path for uploaded attachment
+  quotationId     Int?        // Optional link to quotation for event profit tracking
+  quotation       Quotation?  @relation(fields: [quotationId], references: [id], onDelete: SetNull)
   deletedAt       DateTime?   // Soft delete: null = active, set = deleted
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
+}
+
+model AdminAuth {
+  id            Int      @id @default(1)
+  username      String   @default("admin")
+  passwordHash  String
+  sessionSecret String
+  tokenVersion  Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model AuditLog {

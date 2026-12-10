@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   FileText,
@@ -14,12 +14,15 @@ import {
   Receipt,
   Wallet,
   Users,
+  CalendarDays,
+  LogOut,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import Image from "next/image";
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/calendar", label: "Event Calendar", icon: CalendarDays },
   { href: "/quotations/new", label: "New Quotation", icon: Sparkles },
   { href: "/quotations", label: "Quotations", icon: FileText },
   { href: "/bills", label: "Bills", icon: Receipt },
@@ -32,21 +35,45 @@ const navItems = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [companyName, setCompanyName] = useState("My Company");
   const [companyLogo, setCompanyLogo] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const isLoginPage = pathname === "/login";
 
   useEffect(() => {
+    if (isLoginPage) return;
+    let active = true;
     fetch("/api/settings")
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
+        if (!active || !data) return;
         if (data.companyName) setCompanyName(data.companyName);
         if (data.logo) setCompanyLogo(data.logo);
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [isLoginPage]);
 
-  // Get first letter for the logo icon fallback
+  if (isLoginPage) {
+    return null;
+  }
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.replace("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
   const logoInitial = companyName.charAt(0).toUpperCase() || "B";
 
   return (
@@ -74,12 +101,15 @@ export function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 p-3 space-y-1">
+      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
         {navItems.map((item) => {
           const isActive =
             item.href === "/"
               ? pathname === "/"
-              : pathname.startsWith(item.href);
+              : pathname === item.href ||
+                (item.href !== "/quotations/new" &&
+                  pathname.startsWith(item.href) &&
+                  !(item.href === "/quotations" && pathname.startsWith("/quotations/new")));
           const Icon = item.icon;
 
           return (
@@ -100,8 +130,19 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* Collapse Toggle */}
-      <div className="p-3 border-t border-white/5">
+      {/* Logout & Collapse Toggle */}
+      <div className="p-3 border-t border-white/5 space-y-1">
+        <button
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className={`sidebar-link w-full text-red-300 hover:text-red-200 ${
+            collapsed ? "justify-center px-0" : ""
+          }`}
+          title={collapsed ? "Sign Out" : undefined}
+        >
+          <LogOut size={18} className="flex-shrink-0" />
+          {!collapsed && <span>{loggingOut ? "Signing out..." : "Sign Out"}</span>}
+        </button>
         <button
           onClick={() => setCollapsed(!collapsed)}
           className="btn-icon w-full flex items-center justify-center"

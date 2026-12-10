@@ -3,16 +3,37 @@ import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
-    const [totalQuotations, totalFoodItems, totalCategories, totalClients, totalBills] =
+    const [totalQuotations, totalFoodItems, totalCategories, totalClients, bills] =
       await Promise.all([
-        prisma.quotation.count(),
+        prisma.quotation.count({ where: { deletedAt: null } }),
         prisma.foodItem.count(),
         prisma.category.count(),
         prisma.client.count(),
-        prisma.bill.count(),
+        prisma.bill.findMany({
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            finalAmount: true,
+            payments: {
+              where: { deletedAt: null },
+              select: { amount: true },
+            },
+          },
+        }),
       ]);
 
-    // Fetch all-time cash book summary (sum of all days)
+    const totalBills = bills.length;
+    let pendingDuesTotal = 0;
+    let pendingBillsCount = 0;
+    for (const bill of bills) {
+      const paid = bill.payments.reduce((sum, p) => sum + p.amount, 0);
+      const pending = Math.max(0, bill.finalAmount - paid);
+      if (pending > 0.01) {
+        pendingDuesTotal += pending;
+        pendingBillsCount++;
+      }
+    }
+
     const cashBookTotals = await prisma.cashBookDay.aggregate({
       _sum: {
         totalIncome: true,
@@ -32,6 +53,8 @@ export async function GET() {
       totalCategories,
       totalClients,
       totalBills,
+      pendingDuesTotal: Math.round(pendingDuesTotal * 100) / 100,
+      pendingBillsCount,
       cashBookToday: cashBookSummary,
     });
   } catch {
@@ -41,6 +64,8 @@ export async function GET() {
       totalCategories: 0,
       totalClients: 0,
       totalBills: 0,
+      pendingDuesTotal: 0,
+      pendingBillsCount: 0,
       cashBookToday: { totalIncome: 0, totalExpense: 0, netAmount: 0 },
     });
   }

@@ -94,6 +94,7 @@ export async function PUT(
         amount: body.amount ?? existing.amount,
         notes: body.notes ?? existing.notes,
         attachment: body.attachment ?? existing.attachment,
+        quotationId: body.quotationId !== undefined ? (body.quotationId ? Number(body.quotationId) : null) : existing.quotationId,
       },
     });
 

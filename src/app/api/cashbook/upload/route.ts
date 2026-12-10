@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 
+export function getUploadsDir(): string {
+  return path.join(process.cwd(), "uploads");
+}
+
 // POST - handle file upload for cash book attachments
 export async function POST(request: NextRequest) {
   try {
@@ -35,13 +39,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create uploads directory if it doesn't exist
-    const uploadsDir = path.join(process.cwd(), "public", "uploads");
+    // Save into runtime uploads/ directory (served dynamically via /api/uploads/[filename])
+    const uploadsDir = getUploadsDir();
     await mkdir(uploadsDir, { recursive: true });
 
     // Generate unique filename
     const timestamp = Date.now();
-    const sanitized = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const sanitized = path.basename(file.name).replace(/[^a-zA-Z0-9._-]/g, "_");
     const filename = `${timestamp}_${sanitized}`;
     const filepath = path.join(uploadsDir, filename);
 
@@ -50,9 +54,9 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(bytes);
     await writeFile(filepath, buffer);
 
-    const publicPath = `/uploads/${filename}`;
+    const apiPath = `/api/uploads/${filename}`;
 
-    return NextResponse.json({ path: publicPath }, { status: 201 });
+    return NextResponse.json({ path: apiPath }, { status: 201 });
   } catch (error) {
     console.error("Failed to upload file:", error);
     return NextResponse.json(

@@ -1,7 +1,6 @@
 import { google, type drive_v3 } from "googleapis";
 import { prisma } from "./prisma";
 import fs from "fs";
-import path from "path";
 import dns from "dns";
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
@@ -128,7 +127,7 @@ async function getAuthenticatedClient() {
   // Force a token refresh to verify the refresh token is still valid
   try {
     await oauth2Client.getAccessToken();
-  } catch (err) {
+  } catch {
     // If refresh token is expired/revoked, mark as disconnected
     await prisma.backupSettings.update({
       where: { id: 1 },
@@ -182,11 +181,11 @@ async function ensureMonthFolder(
 ): Promise<string> {
   // 1. Ensure Year folder exists
   const yearStr = String(year);
-  let yearFolderId = await findOrCreateSubFolder(drive, rootFolderId, yearStr);
+  const yearFolderId = await findOrCreateSubFolder(drive, rootFolderId, yearStr);
 
   // 2. Ensure Month folder exists inside Year folder
   const monthName = MONTH_NAMES[month]; // 0-indexed
-  let monthFolderId = await findOrCreateSubFolder(drive, yearFolderId, monthName);
+  const monthFolderId = await findOrCreateSubFolder(drive, yearFolderId, monthName);
 
   return monthFolderId;
 }

@@ -111,6 +111,8 @@ export async function POST(request: Request) {
         extraNotes: body.extraNotes || "",
         terms: body.terms || "",
         showPricingTotal: body.showPricingTotal !== undefined ? body.showPricingTotal : true,
+        isDirectTotal: Boolean(body.isDirectTotal),
+        directTotal: Number(body.directTotal) || 0,
         status: body.status || "Draft",
         days: {
           create: (body.days || []).map((day: {

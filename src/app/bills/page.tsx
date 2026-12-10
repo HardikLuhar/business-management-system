@@ -12,6 +12,7 @@ import {
   Printer,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
+import { GujaratiTextInput } from "@/components/GujaratiTextInput";
 
 interface BillListItem {
   id: number;
@@ -21,6 +22,9 @@ interface BillListItem {
   customerAddress: string;
   totalAmount: number;
   finalAmount: number;
+  paidAmount: number;
+  pendingAmount: number;
+  paymentStatus: "Paid" | "Partial" | "Unpaid";
   gstEnabled: boolean;
   createdAt: string;
   items: { id: number }[];
@@ -32,25 +36,23 @@ export default function BillsPage() {
   const [search, setSearch] = useState("");
   const { showToast } = useToast();
 
-  const fetchBills = useCallback(async () => {
+  const fetchBills = useCallback(async (query: string) => {
     try {
       const params = new URLSearchParams();
-      if (search) params.set("search", search);
+      if (query) params.set("search", query);
       const res = await fetch(`/api/bills?${params}`);
       const data = await res.json();
-      setBills(data);
+      setBills(Array.isArray(data) ? data : []);
     } catch {
       showToast("Failed to load bills", "error");
     }
     setLoading(false);
-  }, [search, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
-    fetchBills();
-  }, [fetchBills]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => fetchBills(), 300);
+    const timer = setTimeout(() => {
+      fetchBills(search);
+    }, search ? 300 : 0);
     return () => clearTimeout(timer);
   }, [search, fetchBills]);
 
@@ -59,7 +61,7 @@ export default function BillsPage() {
     try {
       await fetch(`/api/bills/${id}`, { method: "DELETE" });
       showToast("Bill deleted!");
-      fetchBills();
+      fetchBills(search);
     } catch {
       showToast("Failed to delete", "error");
     }
@@ -77,7 +79,6 @@ export default function BillsPage() {
 
   return (
     <div className="p-8 max-w-6xl mx-auto">
-      {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <div className="flex items-center gap-3 mb-2">
@@ -85,7 +86,7 @@ export default function BillsPage() {
             <h1 className="text-2xl font-bold text-white">Bills / Invoices</h1>
           </div>
           <p className="text-surface-200 ml-5 text-sm">
-            Manage and track all your bills
+            Manage and track all your bills and payments
           </p>
         </div>
         <Link href="/bills/new" className="btn-primary">
@@ -94,41 +95,26 @@ export default function BillsPage() {
         </Link>
       </div>
 
-      {/* Search + Filter */}
       <div className="glass-card p-4 mb-6">
         <div className="flex items-center gap-4">
-          <div className="relative flex-1">
-            <Search
-              size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-200"
-            />
-            <input
-              className="form-input pl-9"
-              placeholder="Search by bill number or customer..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+          <GujaratiTextInput
+            wrapperClassName="relative flex-1"
+            leadingIcon={<Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-200" />}
+            className="form-input pl-9"
+            placeholder="Search by bill number or customer..."
+            value={search}
+            onValueChange={setSearch}
+          />
         </div>
       </div>
 
-      {/* Bills List */}
       {loading ? (
-        <div className="text-center py-12 text-surface-200">
-          Loading bills...
-        </div>
+        <div className="text-center py-12 text-surface-200">Loading bills...</div>
       ) : bills.length === 0 ? (
         <div className="empty-state glass-card">
-          <FileText
-            size={48}
-            className="mx-auto mb-4 text-surface-300"
-          />
-          <h3 className="text-lg font-semibold text-white mb-2">
-            No bills found
-          </h3>
-          <p className="text-surface-200 mb-4">
-            Create your first bill to get started
-          </p>
+          <FileText size={48} className="mx-auto mb-4 text-surface-300" />
+          <h3 className="text-lg font-semibold text-white mb-2">No bills found</h3>
+          <p className="text-surface-200 mb-4">Create your first bill to get started</p>
           <Link href="/bills/new" className="btn-primary inline-flex">
             <Plus size={16} />
             Create Bill
@@ -142,8 +128,10 @@ export default function BillsPage() {
                 <th>Bill No.</th>
                 <th>Date</th>
                 <th>Customer</th>
-                <th>Items</th>
-                <th>Amount</th>
+                <th>Total</th>
+                <th>Paid</th>
+                <th>Pending</th>
+                <th>Status</th>
                 <th className="text-right">Actions</th>
               </tr>
             </thead>
@@ -155,63 +143,60 @@ export default function BillsPage() {
                       {bill.billNumber}
                     </span>
                   </td>
-                  <td className="text-surface-100">
-                    {formatDate(bill.billDate)}
-                  </td>
+                  <td className="text-surface-100">{formatDate(bill.billDate)}</td>
                   <td>
                     <div>
-                      <p className="font-medium text-white">
-                        {bill.customerName}
-                      </p>
+                      <p className="font-medium text-white">{bill.customerName}</p>
                       {bill.customerAddress && (
-                        <p className="text-xs text-surface-200 truncate max-w-[200px]">
+                        <p className="text-xs text-surface-200 truncate max-w-[180px]">
                           {bill.customerAddress}
                         </p>
                       )}
                     </div>
                   </td>
-                  <td className="text-surface-100">{bill.items.length}</td>
                   <td>
-                    <span className="font-semibold text-white">
+                    <span className="font-semibold text-white tabular-nums">
                       ₹{bill.finalAmount.toLocaleString("en-IN")}
                     </span>
-                    {bill.gstEnabled && (
-                      <span className="text-xs text-surface-200 ml-1">
-                        (incl. GST)
-                      </span>
-                    )}
+                  </td>
+                  <td className="text-emerald-400 font-medium tabular-nums">
+                    ₹{(bill.paidAmount ?? 0).toLocaleString("en-IN")}
+                  </td>
+                  <td className={`font-semibold tabular-nums ${bill.pendingAmount > 0 ? "text-amber-400" : "text-surface-300"}`}>
+                    ₹{(bill.pendingAmount ?? bill.finalAmount).toLocaleString("en-IN")}
+                  </td>
+                  <td>
+                    <span
+                      className={`badge text-xs ${
+                        bill.paymentStatus === "Paid"
+                          ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                          : bill.paymentStatus === "Partial"
+                          ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                          : "bg-red-500/15 text-red-400 border border-red-500/30"
+                      }`}
+                    >
+                      {bill.paymentStatus || "Unpaid"}
+                    </span>
                   </td>
                   <td>
                     <div className="flex items-center gap-1 justify-end">
-                      <Link
-                        href={`/bills/${bill.id}`}
-                        className="btn-icon"
-                        title="View"
-                      >
+                      <Link href={`/bills/${bill.id}`} className="btn-icon" title="View & Payments">
                         <Eye size={15} />
                       </Link>
-                      <Link
-                        href={`/bills/${bill.id}/edit`}
-                        className="btn-icon"
-                        title="Edit"
-                      >
+                      <Link href={`/bills/${bill.id}/edit`} className="btn-icon" title="Edit">
                         <PenLine size={15} />
                       </Link>
                       <button
                         className="btn-icon"
                         title="Print"
-                        onClick={() => {
-                          window.open(`/bills/${bill.id}?print=true`, "_blank");
-                        }}
+                        onClick={() => window.open(`/bills/${bill.id}`, "_blank")}
                       >
                         <Printer size={15} />
                       </button>
                       <button
                         className="btn-icon text-red-400 hover:text-red-300"
                         title="Delete"
-                        onClick={() =>
-                          deleteBill(bill.id, bill.billNumber)
-                        }
+                        onClick={() => deleteBill(bill.id, bill.billNumber)}
                       >
                         <Trash2 size={15} />
                       </button>

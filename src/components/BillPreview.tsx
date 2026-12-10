@@ -22,6 +22,7 @@ interface BillPreviewProps {
   gstPercent: number;
   gstAmount: number;
   finalAmount: number;
+  isDirectTotal?: boolean;
   amountInWords: string;
 }
 
@@ -40,6 +41,7 @@ export function BillPreview(props: BillPreviewProps) {
     gstPercent,
     gstAmount,
     finalAmount,
+    isDirectTotal = false,
     amountInWords,
   } = props;
 
@@ -70,6 +72,7 @@ export function BillPreview(props: BillPreviewProps) {
     >
       {/* ===== COMPANY HEADER ===== */}
       <div
+        className="pdf-avoid-break"
         style={{
           padding: "28px 32px 20px",
           borderBottom: "3px solid #be123c",
@@ -119,6 +122,7 @@ export function BillPreview(props: BillPreviewProps) {
 
       {/* ===== INVOICE TITLE BAR ===== */}
       <div
+        className="pdf-avoid-break"
         style={{
           backgroundColor: "#fef2f2",
           padding: "10px 32px",
@@ -142,6 +146,7 @@ export function BillPreview(props: BillPreviewProps) {
 
       {/* ===== BILL INFO + CUSTOMER DETAILS ===== */}
       <div
+        className="pdf-avoid-break"
         style={{
           display: "grid",
           gridTemplateColumns: "1fr 1fr",
@@ -241,76 +246,84 @@ export function BillPreview(props: BillPreviewProps) {
               >
                 Description
               </th>
-              <th
-                style={{
-                  padding: cellPadding,
-                  textAlign: "center",
-                  fontWeight: 700,
-                  fontSize: "11px",
-                  textTransform: "uppercase",
-                  letterSpacing: "0.5px",
-                  color: "#6b7280",
-                  borderBottom: "2px solid #d1d5db",
-                  width: "80px",
-                }}
-              >
-                Qty
-              </th>
-              <th
-                style={{
-                  padding: cellPadding,
-                  textAlign: "right",
-                  fontWeight: 700,
-                  fontSize: "11px",
-                  textTransform: "uppercase",
-                  letterSpacing: "0.5px",
-                  color: "#6b7280",
-                  borderBottom: "2px solid #d1d5db",
-                  width: "100px",
-                }}
-              >
-                Rate
-              </th>
-              <th
-                style={{
-                  padding: cellPadding,
-                  textAlign: "right",
-                  fontWeight: 700,
-                  fontSize: "11px",
-                  textTransform: "uppercase",
-                  letterSpacing: "0.5px",
-                  color: "#6b7280",
-                  borderBottom: "2px solid #d1d5db",
-                  width: "120px",
-                }}
-              >
-                Amount
-              </th>
+              {!isDirectTotal && (
+                <>
+                  <th
+                    style={{
+                      padding: cellPadding,
+                      textAlign: "center",
+                      fontWeight: 700,
+                      fontSize: "11px",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                      color: "#6b7280",
+                      borderBottom: "2px solid #d1d5db",
+                      width: "80px",
+                    }}
+                  >
+                    Qty
+                  </th>
+                  <th
+                    style={{
+                      padding: cellPadding,
+                      textAlign: "right",
+                      fontWeight: 700,
+                      fontSize: "11px",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                      color: "#6b7280",
+                      borderBottom: "2px solid #d1d5db",
+                      width: "100px",
+                    }}
+                  >
+                    Rate
+                  </th>
+                  <th
+                    style={{
+                      padding: cellPadding,
+                      textAlign: "right",
+                      fontWeight: 700,
+                      fontSize: "11px",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                      color: "#6b7280",
+                      borderBottom: "2px solid #d1d5db",
+                      width: "120px",
+                    }}
+                  >
+                    Amount
+                  </th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
             {items.map((item, i) => (
-              <tr key={i} style={{ borderBottom: "1px solid #f3f4f6" }}>
+              <tr key={i} className="pdf-avoid-break" style={{ borderBottom: "1px solid #f3f4f6" }}>
                 <td style={{ padding: cellPadding, textAlign: "center", color: "#9ca3af" }}>
                   {i + 1}
                 </td>
                 <td style={{ padding: cellPadding, color: "#1f2937", fontWeight: 500 }}>
                   {item.description || "—"}
                 </td>
-                <td style={{ padding: cellPadding, textAlign: "center", color: "#374151" }}>
-                  {item.quantity}
-                </td>
-                <td style={{ padding: cellPadding, textAlign: "right", color: "#374151" }}>
-                  ₹{item.rate.toLocaleString("en-IN")}
-                </td>
-                <td style={{ padding: cellPadding, textAlign: "right", color: "#111827", fontWeight: 600 }}>
-                  ₹{item.amount.toLocaleString("en-IN")}
-                </td>
+                {!isDirectTotal && (
+                  <>
+                    <td style={{ padding: cellPadding, textAlign: "center", color: "#374151" }}>
+                      {item.quantity}
+                    </td>
+                    <td style={{ padding: cellPadding, textAlign: "right", color: "#374151" }}>
+                      ₹{item.rate.toLocaleString("en-IN")}
+                    </td>
+                    <td style={{ padding: cellPadding, textAlign: "right", color: "#111827", fontWeight: 600 }}>
+                      ₹{item.amount.toLocaleString("en-IN")}
+                    </td>
+                  </>
+                )}
               </tr>
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={5} style={{ padding: "24px", textAlign: "center", color: "#9ca3af" }}>
+                <td colSpan={isDirectTotal ? 2 : 5} style={{ padding: "24px", textAlign: "center", color: "#9ca3af" }}>
                   No items added
                 </td>
               </tr>
@@ -321,6 +334,7 @@ export function BillPreview(props: BillPreviewProps) {
 
       {/* ===== TOTALS SECTION ===== */}
       <div
+        className="pdf-avoid-break"
         style={{
           borderTop: "2px solid #d1d5db",
           padding: "16px 32px",
@@ -421,6 +435,7 @@ export function BillPreview(props: BillPreviewProps) {
       {/* ===== AMOUNT IN WORDS ===== */}
       {amountInWords && (
         <div
+          className="pdf-avoid-break"
           style={{
             padding: "12px 32px",
             backgroundColor: "#fef2f2",
@@ -436,6 +451,7 @@ export function BillPreview(props: BillPreviewProps) {
 
       {/* ===== FOOTER: Bank Details (60%) + Signature (40%) ===== */}
       <div
+        className="pdf-avoid-break"
         style={{
           display: "grid",
           gridTemplateColumns: "60% 40%",
@@ -563,6 +579,7 @@ export function BillPreview(props: BillPreviewProps) {
       {/* ===== COMPANY FOOTER ===== */}
       {companySettings.footerText && (
         <div
+          className="pdf-avoid-break"
           style={{
             padding: "10px 32px",
             textAlign: "center",
