@@ -1,0 +1,292 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model CompanySettings {
+  id                Int      @id @default(1)
+  companyName       String   @default("My Company")
+  logo              String?  // base64 encoded image
+  address           String   @default("")
+  contact1          String   @default("")
+  contact2          String   @default("")
+  gst               String?
+  footerText        String   @default("")
+  terms             String   @default("")
+  bankName          String   @default("")
+  accountHolderName String   @default("")
+  accountNumber     String   @default("")
+  ifscCode          String   @default("")
+  branchName        String   @default("")
+  upiId             String   @default("")
+  signatureImage    String?  // base64 encoded signature PNG
+  paymentQrCode     String?  // base64 encoded payment QR code image
+  paymentInstructions String @default("")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Category {
+  id              Int             @id @default(autoincrement())
+  name            String
+  orderIndex      Int             @default(0)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  foodItems       FoodItem[]
+  subCategories   SubCategory[]
+}
+
+model SubCategory {
+  id          Int        @id @default(autoincrement())
+  name        String
+  orderIndex  Int        @default(0)
+  categoryId  Int
+  category    Category   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  foodItems   FoodItem[]
+}
+
+model FoodItem {
+  id                 Int                @id @default(autoincrement())
+  gujaratiName       String
+  englishName        String?
+  isActive           Boolean            @default(true)
+  categoryId         Int
+  category           Category           @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  subCategoryId      Int?
+  subCategory        SubCategory?       @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  sessionItems       SessionItem[]
+  menuTemplateItems  MenuTemplateItem[]
+}
+
+model Client {
+  id         Int         @id @default(autoincrement())
+  name       String
+  contact    String      @default("")
+  altContact String?
+  address    String      @default("")
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  quotations Quotation[]
+}
+
+model Quotation {
+  id                Int             @id @default(autoincrement())
+  quotationNumber   String          @unique
+  quotationType     String          @default("Catering + Decoration")
+  clientId          Int
+  client            Client          @relation(fields: [clientId], references: [id])
+  venue             String          @default("")
+  eventAddress      String          @default("")
+  eventType         String          @default("")
+  notes             String          @default("")
+  decorationCharge  Float           @default(0)
+  decorationItems   String          @default("[]")
+  liveCounterCharge Float           @default(0)
+  otherCharges      Float           @default(0)
+  otherChargesNote  String          @default("")
+  extraNotes        String          @default("")
+  terms             String          @default("")
+  showPricingTotal  Boolean         @default(true)
+  status            String          @default("Draft") // Draft, Sent, Accepted, Rejected
+  deletedAt         DateTime?       // Soft delete: null = active, set = deleted
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  days              QuotationDay[]
+}
+
+model QuotationDay {
+  id          Int            @id @default(autoincrement())
+  quotationId Int
+  quotation   Quotation      @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  date        String         // stored as YYYY-MM-DD
+  sessions    EventSession[]
+}
+
+model EventSession {
+  id             Int            @id @default(autoincrement())
+  quotationDayId Int
+  quotationDay   QuotationDay   @relation(fields: [quotationDayId], references: [id], onDelete: Cascade)
+  time           String         // e.g. "Morning", "Lunch", "10:00 AM"
+  guests         Int            @default(0)
+  ratePerPerson  Float          @default(0)
+  items          SessionItem[]
+}
+
+model SessionItem {
+  id                 Int           @id @default(autoincrement())
+  eventSessionId     Int
+  eventSession       EventSession  @relation(fields: [eventSessionId], references: [id], onDelete: Cascade)
+  foodItemId         Int?
+  foodItem           FoodItem?     @relation(fields: [foodItemId], references: [id])
+  customName         String?       // For custom-typed items not in the database
+  customCategoryName String?       // Category label for custom items
+  orderIndex         Int           @default(0)
+}
+
+model MenuTemplate {
+  id    Int                @id @default(autoincrement())
+  name  String
+  items MenuTemplateItem[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+}
+
+model MenuTemplateItem {
+  id         Int          @id @default(autoincrement())
+  templateId Int
+  template   MenuTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  foodItemId Int
+  foodItem   FoodItem     @relation(fields: [foodItemId], references: [id])
+  orderIndex Int          @default(0)
+}
+
+model Bill {
+  id              Int        @id @default(autoincrement())
+  billNumber      String     @unique
+  billDate        String     // YYYY-MM-DD
+  customerName    String
+  customerAddress String     @default("")
+  totalAmount     Float      @default(0)
+  lessAdvance     Float      @default(0)
+  balanceAmount   Float      @default(0)
+  gstEnabled      Boolean    @default(false)
+  gstPercent      Float      @default(0)
+  gstAmount       Float      @default(0)
+  finalAmount     Float      @default(0)
+  amountInWords   String     @default("")
+  notes           String     @default("")
+  deletedAt       DateTime?  // Soft delete: null = active, set = deleted
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  items           BillItem[]
+}
+
+model BillItem {
+  id          Int    @id @default(autoincrement())
+  billId      Int
+  bill        Bill   @relation(fields: [billId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Float  @default(1)
+  rate        Float  @default(0)
+  amount      Float  @default(0)
+  orderIndex  Int    @default(0)
+}
+
+model CashBookDay {
+  id           Int             @id @default(autoincrement())
+  date         String          @unique // format: YYYY-MM-DD
+  totalIncome  Float           @default(0)
+  totalExpense Float           @default(0)
+  netAmount    Float           @default(0)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  entries      CashBookEntry[]
+}
+
+model CashBookEntry {
+  id              Int         @id @default(autoincrement())
+  cashBookDayId   Int
+  cashBookDay     CashBookDay @relation(fields: [cashBookDayId], references: [id], onDelete: Cascade)
+  entryType       String      // "Income" or "Expense"
+  description     String
+  paymentMethod   String      // "Cash", "UPI", "Bank", "Cheque"
+  referenceNumber String      @default("")
+  amount          Float
+  notes           String      @default("")
+  attachment      String      @default("") // file path for uploaded attachment
+  deletedAt       DateTime?   // Soft delete: null = active, set = deleted
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  entityType  String   // "Bill", "Quotation", "CashBookEntry", "Employee"
+  entityId    Int      // ID of the record
+  action      String   // "CREATE", "UPDATE", "DELETE", "RESTORE"
+  changes     String   @default("{}") // JSON: { field: { old: ..., new: ... } }
+  description String   @default("")   // Human-readable summary
+  createdAt   DateTime @default(now())
+}
+
+model Employee {
+  id            Int              @id @default(autoincrement())
+  name          String
+  mobile        String           @default("")
+  address       String           @default("")
+  joiningDate   String           @default("") // YYYY-MM-DD
+  monthlySalary Float            @default(0)
+  status        String           @default("Active") // "Active" or "Inactive"
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  attendances   Attendance[]
+  advances      SalaryAdvance[]
+}
+
+model Attendance {
+  id          Int      @id @default(autoincrement())
+  employeeId  Int
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  month       String   // format: YYYY-MM
+  absentDays  String   @default("[]") // JSON array of absent day numbers, e.g. [4,7,15]
+  statusJson  String   @default("{}") // JSON object for future per-day status, e.g. {"4":"Absent","15":"HalfDay"}
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([employeeId, month])
+}
+
+model SalaryAdvance {
+  id         Int      @id @default(autoincrement())
+  employeeId Int
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       String   // YYYY-MM-DD
+  amount     Float
+  notes      String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model BackupSettings {
+  id                  Int      @id @default(1)
+  cloudEnabled        Boolean  @default(false)
+  cloudProvider       String   @default("google_drive") // "google_drive" (extensible for future providers)
+  backupFrequency     String   @default("daily")        // "daily", "weekly", "manual"
+  backupTime          String   @default("02:00")        // HH:mm format
+  googleDriveTokens   String?  // JSON: refresh token (access tokens are never stored)
+  googleDriveFolderId String?  // Root folder ID on Google Drive for backups
+  googleConnected     Boolean  @default(false)           // Whether Google Drive is connected
+  connectedEmail      String?  // Email of the connected Google account
+  retainDailyCount    Int      @default(30)
+  retainMonthlyCount  Int      @default(12)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model BackupHistory {
+  id                Int       @id @default(autoincrement())
+  filename          String    // e.g. "2027-07-18_020000.zip"
+  filepath          String    // full local path
+  backupDate        DateTime  @default(now())
+  backupType        String    // "Automatic" or "Manual"
+  status            String    @default("Success") // "Success", "Failed"
+  sizeBytes         Int       @default(0)
+  cloudSynced       Boolean   @default(false)
+  cloudProvider     String?   // "google_drive" or null
+  cloudFileId       String?   // Remote file ID on cloud provider
+  cloudFolderPath   String?   // Full cloud folder path, e.g. "CatNess/2026/July/"
+  cloudStatus       String    @default("None")   // "None", "Pending", "Uploaded", "Failed"
+  lastUploadAttempt DateTime? // Timestamp of last cloud upload attempt
+  retryCount        Int       @default(0)         // Number of upload retry attempts
+  softwareVersion   String    @default("0.1.0")
+  errorMessage      String?   // Error details if status is "Failed"
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
