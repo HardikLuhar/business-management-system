@@ -123,14 +123,27 @@ export async function printElementById(elementId: string, title: string): Promis
 async function ensureHtml2Pdf(): Promise<void> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   if ((window as any).html2pdf) return;
-  await new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src =
-      "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Failed to load PDF generator library"));
-    document.head.appendChild(script);
-  });
+
+  const loadScript = (src: string) =>
+    new Promise<void>((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = src;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        script.remove();
+        reject(new Error(`Failed to load ${src}`));
+      };
+      document.head.appendChild(script);
+    });
+
+  // Prefer locally bundled script so PDF export works completely offline in CatNess Desktop
+  try {
+    await loadScript("/vendor/html2pdf.bundle.min.js");
+  } catch {
+    await loadScript(
+      "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"
+    );
+  }
 }
 
 export async function downloadElementAsPdf(

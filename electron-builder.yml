@@ -1,0 +1,53 @@
+appId: com.luharhardik.catness
+productName: CatNess
+copyright: Copyright © 2026 Luhar Hardik
+
+directories:
+  output: release
+
+asar: true
+npmRebuild: false
+afterPack: scripts/after-pack.cjs
+
+files:
+  - electron/**/*
+  - package.json
+  - "!node_modules/**/*"
+  - "!**/*.db"
+  - "!**/*.db-*"
+  - "!**/.env*"
+  - "!uploads/**"
+  - "!public/uploads/**"
+  - "!oauth-site/**"
+  - "!dev.db"
+
+extraResources:
+  - from: dist-electron/standalone
+    to: standalone
+    filter:
+      - "**/*"
+      - "!**/*.db"
+      - "!**/*.db-*"
+      - "!**/.env*"
+      - "!uploads/**"
+      - "!public/uploads/**"
+      - "!oauth-site/**"
+  - from: dist-electron/prisma/migrations
+    to: prisma/migrations
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: CatNess-Setup-${version}.exe
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CatNess
+  uninstallDisplayName: CatNess

@@ -3,6 +3,7 @@ import path from "path";
 import fs from "fs";
 import os from "os";
 import { prisma, getDbPath } from "./prisma";
+import { getBackupsDir, getUploadsDir, isDesktopMode } from "./paths";
 import { tryCloudUpload } from "./googleDriveService";
 import Database from "better-sqlite3";
 
@@ -10,18 +11,13 @@ import Database from "better-sqlite3";
 const APP_VERSION = "1.0.0";
 const SQLITE_HEADER = "SQLite format 3\0";
 
-/** Returns the AppData backup directory for storing backups */
+/** Returns the backup directory for storing backup ZIP archives */
 export function getBackupDir(): string {
-  const appDataDir = path.join(os.homedir(), "AppData", "Roaming", "BusinessManager", "Backups");
-  if (!fs.existsSync(appDataDir)) {
-    fs.mkdirSync(appDataDir, { recursive: true });
+  const backupDir = getBackupsDir();
+  if (!fs.existsSync(backupDir)) {
+    fs.mkdirSync(backupDir, { recursive: true });
   }
-  return appDataDir;
-}
-
-/** Get the project root */
-function getProjectRoot(): string {
-  return process.cwd();
+  return backupDir;
 }
 
 /**
@@ -77,7 +73,6 @@ export async function createLocalBackup(
   backupType: "Automatic" | "Manual" = "Manual"
 ): Promise<BackupResult> {
   try {
-    const projectRoot = getProjectRoot();
     const backupDir = getBackupDir();
 
     const now = new Date();
@@ -90,10 +85,10 @@ export async function createLocalBackup(
     if (fs.existsSync(filepath)) {
       const altFilename = `${dateStr}_${timeStr}_${Date.now()}.zip`;
       const altFilepath = path.join(backupDir, altFilename);
-      return await _createZipBackup(projectRoot, altFilepath, altFilename, backupType);
+      return await _createZipBackup(altFilepath, altFilename, backupType);
     }
 
-    return await _createZipBackup(projectRoot, filepath, filename, backupType);
+    return await _createZipBackup(filepath, filename, backupType);
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : "Unknown error";
     console.error("[Backup] Failed to create backup:", errorMsg);
@@ -119,7 +114,6 @@ export async function createLocalBackup(
 }
 
 async function _createZipBackup(
-  projectRoot: string,
   filepath: string,
   filename: string,
   backupType: "Automatic" | "Manual"
@@ -143,14 +137,16 @@ async function _createZipBackup(
     }
   }
 
-  // 2. Add uploads directory (both runtime uploads/ and legacy public/uploads/)
-  const runtimeUploadsDir = path.join(projectRoot, "uploads");
+  // 2. Add uploads directory (configured runtime uploads/ and legacy public/uploads/)
+  const runtimeUploadsDir = getUploadsDir();
   if (fs.existsSync(runtimeUploadsDir)) {
     _addDirectoryToZip(zip, runtimeUploadsDir, "uploads");
   }
-  const legacyUploadsDir = path.join(projectRoot, "public", "uploads");
-  if (fs.existsSync(legacyUploadsDir)) {
-    _addDirectoryToZip(zip, legacyUploadsDir, "uploads");
+  if (!isDesktopMode()) {
+    const legacyUploadsDir = path.join(process.cwd(), "public", "uploads");
+    if (fs.existsSync(legacyUploadsDir)) {
+      _addDirectoryToZip(zip, legacyUploadsDir, "uploads");
+    }
   }
 
   // 3. Add metadata
@@ -304,7 +300,6 @@ export async function restoreBackup(zipPath: string): Promise<{ success: boolean
   }
 
   try {
-    const projectRoot = getProjectRoot();
     const zip = new AdmZip(zipPath);
 
     // 2. Create a full safety backup before overwriting live database
@@ -363,8 +358,8 @@ export async function restoreBackup(zipPath: string): Promise<{ success: boolean
       }
     }
 
-    // 4. Restore uploads into runtime uploads/ directory with strict path confinement
-    const uploadsDir = path.resolve(projectRoot, "uploads");
+    // 4. Restore uploads into configured runtime uploads/ directory with strict path confinement
+    const uploadsDir = path.resolve(getUploadsDir());
     const uploadEntries = zip.getEntries().filter((e) => e.entryName.replace(/\\/g, "/").startsWith("uploads/"));
 
     if (uploadEntries.length > 0) {

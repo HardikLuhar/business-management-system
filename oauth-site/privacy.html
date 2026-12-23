@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — CatNess</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #be123c;
+      --accent-soft: #fff1f2;
+      --code-bg: #f1f5f9;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    .back-link {
+      display: inline-block;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+      margin-bottom: 10px;
+    }
+
+    .back-link:hover,
+    .back-link:focus {
+      text-decoration: underline;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.75rem;
+      line-height: 1.25;
+    }
+
+    .meta {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px 20px;
+      margin-bottom: 16px;
+    }
+
+    @media (min-width: 640px) {
+      header {
+        padding: 32px;
+      }
+
+      .card {
+        padding: 26px 32px;
+      }
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.2rem;
+      color: var(--accent);
+    }
+
+    p {
+      margin: 0 0 12px;
+      font-size: 0.96rem;
+    }
+
+    p:last-child,
+    ul:last-child,
+    ol:last-child {
+      margin-bottom: 0;
+    }
+
+    ul,
+    ol {
+      margin: 0 0 12px;
+      padding-left: 20px;
+      font-size: 0.96rem;
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.87em;
+      background: var(--code-bg);
+      padding: 2px 5px;
+      border-radius: 4px;
+      word-break: break-word;
+    }
+
+    .callout {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.93rem;
+      margin-top: 12px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+      margin: 10px 0 6px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--text);
+      font-weight: 600;
+      background: #f8fafc;
+    }
+
+    a {
+      color: var(--accent);
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    footer p {
+      margin: 6px 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <a class="back-link" href="index.html">&larr; Back to CatNess</a>
+      <h1>Privacy Policy</h1>
+      <p class="meta">
+        Application: <strong>CatNess</strong> &middot;
+        Owner / Business: <strong>Luhar Hardik</strong> &middot;
+        Contact: <a href="mailto:farziemailhaiyemera@gmai.com">farziemailhaiyemera@gmai.com</a>
+      </p>
+    </header>
+
+    <section class="card">
+      <h2>1. Overview</h2>
+      <p>
+        <strong>CatNess</strong> is a local business management application operated by
+        <strong>Luhar Hardik</strong>. It runs locally on the user&rsquo;s own computer
+        and stores business data in a local SQLite database. Connecting Google Drive for
+        cloud backups is completely optional; all core features and local backups work
+        without connecting a Google account.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>2. Google Permissions Requested and Why</h2>
+      <p>
+        When you choose to click <strong>Connect Google Drive</strong> inside the app&rsquo;s
+        Settings, CatNess uses Google OAuth 2.0 (with offline access and consent prompt
+        so automatic scheduled backups can run) and requests only these two scopes:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Google OAuth Scope</th>
+              <th>Why It Is Needed</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>https://www.googleapis.com/auth/drive.file</code></td>
+              <td>
+                Allows the app to create a backup folder in your own Google Drive and upload,
+                download (for restore), or delete only the backup ZIP files created by this
+                app. It cannot read, edit, or delete other files in your Google Drive.
+              </td>
+            </tr>
+            <tr>
+              <td><code>https://www.googleapis.com/auth/userinfo.email</code></td>
+              <td>
+                Reads the email address of the Google account you connected so the app can
+                display which account is linked in the Backup &amp; Restore settings screen.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. What Is Uploaded to Your Google Drive</h2>
+      <p>
+        When cloud backup is enabled and connected, backups are uploaded only to
+        <strong>your own Google Drive</strong> inside a folder named <code>CatNess</code>,
+        organized by year and month:
+      </p>
+      <p><code>CatNess/&lt;Year&gt;/&lt;MonthName&gt;/&lt;YYYY-MM-DD_HHMMSS&gt;.zip</code></p>
+      <p>Each backup ZIP archive contains:</p>
+      <ul>
+        <li>
+          <strong><code>database.db</code></strong> &mdash; A point-in-time snapshot of the
+          application&rsquo;s local SQLite database (created with SQLite <code>VACUUM INTO</code>,
+          or a direct file copy as fallback if the snapshot fails). Because it is the full
+          local database, it includes the app&rsquo;s records (such as clients, quotations,
+          bills, payments, cash book entries, employees, attendance, salary advances, menu
+          items, categories, templates, company settings, audit logs, local admin login hash
+          and session secret, backup history, and the local <code>BackupSettings</code> record).
+        </li>
+        <li>
+          <strong><code>uploads/</code></strong> &mdash; Files stored in the app&rsquo;s local
+          <code>uploads/</code> directory (and legacy <code>public/uploads/</code> directory if
+          present), such as Cash Book attachments.
+        </li>
+        <li>
+          <strong><code>metadata.json</code></strong> &mdash; Basic archive details including
+          <code>backupDate</code>, <code>softwareVersion</code>, <code>backupType</code>
+          (<code>Automatic</code> or <code>Manual</code>), <code>databaseFile</code>,
+          <code>uploadsFolder</code>, and <code>createdBy</code>.
+        </li>
+      </ul>
+      <p>
+        If the computer is offline when a backup is created, the local backup ZIP is still
+        saved on the computer and marked as <code>Pending</code> for retry when internet
+        connectivity to <code>googleapis.com</code> is available (automatically retried
+        and marked <code>Failed</code> after repeated failures). The app checks internet
+        availability using a DNS lookup for <code>googleapis.com</code>.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>4. Where Tokens, Account Email, and Local Backups Are Stored</h2>
+      <ul>
+        <li>
+          <strong>Refresh token only:</strong> The app stores only your Google OAuth
+          <code>refresh_token</code> (as JSON in the <code>googleDriveTokens</code> column of
+          the local SQLite <code>BackupSettings</code> table, row <code>id = 1</code>, inside
+          <code>dev.db</code> or the path configured by <code>DATABASE_PATH</code>).
+          Short-lived access tokens are generated in memory when needed and are never stored
+          in the database.
+        </li>
+        <li>
+          <strong>Connected email &amp; folder ID:</strong> The connected email address
+          (<code>connectedEmail</code>), root Drive folder ID (<code>googleDriveFolderId</code>),
+          and connection/cloud flags are stored in the same local SQLite
+          <code>BackupSettings</code> table on your computer.
+        </li>
+        <li>
+          <strong>Local storage security note:</strong> The <code>googleDriveTokens</code>
+          JSON value is stored locally inside your SQLite database file (not separately
+          encrypted at the application layer), so access to your computer and local database
+          file should be kept secure. Note also that <code>database.db</code> inside a backup
+          ZIP contains the same <code>BackupSettings</code> table.
+        </li>
+        <li>
+          <strong>Local backup files:</strong> Local backup ZIPs (including pre-restore safety
+          backups named <code>pre_restore_safety_&lt;timestamp&gt;.zip</code>) are stored on
+          your computer at <code>AppData\Roaming\BusinessManager\Backups</code> inside your
+          user home directory.
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>5. Data Sharing, Selling, and Third Parties</h2>
+      <p>
+        The backup and Google Drive code communicates only with Google APIs (OAuth 2.0,
+        Google Drive API v3, and Google OAuth2 userinfo v2) to authorize your account, upload
+        or download your backup archives in your own Google Drive, delete backup files when
+        you request deletion, and revoke the token when you disconnect.
+      </p>
+      <p>
+        The backup and Google Drive integration contains no developer-hosted backup server,
+        no analytics/telemetry tracking, and no advertising SDKs. Your data and Google user
+        data are <strong>not sold, rented, or shared</strong> with third parties. Outside
+        backup sync, the web interface loads the Inter font from Google Fonts and loads
+        <code>html2pdf.js</code> from cdnjs when generating PDFs, and opens WhatsApp
+        (<code>wa.me</code>) only when you manually choose to share a quotation or bill.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>6. How to Disconnect, Revoke Access, and Delete Backups</h2>
+      <ol>
+        <li>
+          <strong>Disconnect in the app:</strong> Open <strong>Settings &rarr; Backup &amp;
+          Restore</strong> and click <strong>Disconnect</strong>. This attempts to revoke the
+          stored refresh token with Google and clears <code>googleDriveTokens</code>,
+          <code>googleDriveFolderId</code>, <code>connectedEmail</code>,
+          <code>googleConnected</code>, and <code>cloudEnabled</code> from the local database.
+          (Disconnecting does not automatically delete backup ZIP files already saved on your
+          PC or already uploaded to your Google Drive.)
+        </li>
+        <li>
+          <strong>Revoke access from your Google Account:</strong> Visit
+          <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">
+            myaccount.google.com/permissions
+          </a>,
+          select <strong>CatNess</strong>, and remove its access. On the next Drive
+          operation, if the token has been revoked or expired, the app clears the stored token
+          and marks Google Drive as disconnected.
+        </li>
+        <li>
+          <strong>Delete backups through the app:</strong> In <strong>Settings &rarr; Backup
+          &amp; Restore</strong>, clicking the <strong>Delete backup</strong> (trash) icon on
+          a backup attempts to delete its uploaded file from Google Drive (if synced), removes
+          the local ZIP file from disk, and deletes the entry from backup history.
+        </li>
+        <li>
+          <strong>Delete backups directly in Google Drive or on your PC:</strong> You can
+          manually delete individual ZIP files or the <code>CatNess</code> folder in your
+          Google Drive (and empty Drive Trash to remove them permanently), and manually delete
+          local ZIP files from <code>AppData\Roaming\BusinessManager\Backups</code>.
+          Automatic retention cleanup only removes older local backup ZIPs and history rows;
+          it does not delete files from Google Drive.
+        </li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>7. Contact</h2>
+      <p>
+        If you have questions about this Privacy Policy or how CatNess handles your data,
+        please contact <strong>Luhar Hardik</strong> at
+        <a href="mailto:farziemailhaiyemera@gmai.com">farziemailhaiyemera@gmai.com</a>.
+      </p>
+    </section>
+
+    <footer>
+      <p><strong>CatNess</strong> &middot; Luhar Hardik</p>
+      <p>
+        <a href="index.html">Home</a> &middot;
+        Contact: <a href="mailto:farziemailhaiyemera@gmai.com">farziemailhaiyemera@gmai.com</a>
+      </p>
+    </footer>
+  </main>
+</body>
+</html>

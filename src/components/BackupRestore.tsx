@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   HardDrive,
   Cloud,
@@ -155,6 +155,18 @@ export default function BackupRestore() {
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [uploadingPending, setUploadingPending] = useState(false);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    setIsDesktop(Boolean(window.catnessDesktop?.isDesktop));
+    return () => {
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Settings form state
   const [frequency, setFrequency] = useState("daily");
@@ -184,6 +196,14 @@ export default function BackupRestore() {
       setLoading(false);
     }
   }, [showToast]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      fetchData();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [fetchData]);
 
   useEffect(() => {
     let active = true;
@@ -339,8 +359,47 @@ export default function BackupRestore() {
       const res = await fetch("/api/backup/connect-google", { method: "POST" });
       const json = await res.json();
       if (res.ok && json.authUrl) {
-        // Open Google OAuth in a new window/tab
-        window.open(json.authUrl, "_self");
+        if (window.catnessDesktop?.isDesktop) {
+          const openRes = await window.catnessDesktop.openExternal(json.authUrl);
+          if (!openRes.ok) {
+            showToast(openRes.error || "Failed to open system browser", "error");
+            setConnecting(false);
+            return;
+          }
+          showToast("Complete Google sign-in in your browser, then return to CatNess.");
+          const previousEmail = data?.settings.connectedEmail || null;
+          const wasConnected = Boolean(data?.settings.googleConnected);
+          const startedAt = Date.now();
+          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+          pollTimerRef.current = setInterval(async () => {
+            if (Date.now() - startedAt > 3 * 60 * 1000) {
+              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+              pollTimerRef.current = null;
+              setConnecting(false);
+              return;
+            }
+            try {
+              const pollRes = await fetch("/api/backup");
+              const pollJson = await pollRes.json();
+              if (
+                pollJson?.settings?.googleConnected &&
+                (!wasConnected || pollJson.settings.connectedEmail !== previousEmail)
+              ) {
+                if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+                setData(pollJson);
+                setCloudEnabled(Boolean(pollJson.settings.cloudEnabled));
+                setConnecting(false);
+                showToast(`Google Drive connected: ${pollJson.settings.connectedEmail || ""}`);
+              }
+            } catch {
+              /* retry on next tick */
+            }
+          }, 2000);
+          setConnecting(false);
+        } else {
+          window.open(json.authUrl, "_self");
+        }
       } else {
         showToast(json.error || "Failed to connect Google Drive", "error");
         setConnecting(false);
@@ -664,7 +723,9 @@ export default function BackupRestore() {
                   <div className="flex items-center gap-2 text-amber-400 text-xs">
                     <AlertTriangle size={14} />
                     <span>
-                      Google OAuth credentials not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env file.
+                      {isDesktop
+                        ? "Google OAuth credentials not configured. Add googleClientId (and googleClientSecret if issued) from a Desktop app OAuth client to %APPDATA%\\CatNess\\config.json and restart CatNess."
+                        : "Google OAuth credentials not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env file."}
                     </span>
                   </div>
                 ) : data?.settings.googleConnected ? (

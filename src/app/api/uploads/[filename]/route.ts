@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
+import { getUploadsDir, isDesktopMode } from "@/lib/paths";
 
 const MIME_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -29,14 +30,14 @@ export async function GET(
       return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
     }
 
-    // Check runtime uploads/ directory first, then legacy public/uploads/
-    const runtimePath = path.resolve(process.cwd(), "uploads", safeName);
+    // Check configured runtime uploads/ directory first, then legacy public/uploads/ (non-desktop only)
+    const runtimePath = path.resolve(getUploadsDir(), safeName);
     const legacyPath = path.resolve(process.cwd(), "public", "uploads", safeName);
 
     let targetPath: string | null = null;
     if (fs.existsSync(runtimePath) && fs.statSync(runtimePath).isFile()) {
       targetPath = runtimePath;
-    } else if (fs.existsSync(legacyPath) && fs.statSync(legacyPath).isFile()) {
+    } else if (!isDesktopMode() && fs.existsSync(legacyPath) && fs.statSync(legacyPath).isFile()) {
       targetPath = legacyPath;
     }
 

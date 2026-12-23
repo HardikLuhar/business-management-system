@@ -43,3 +43,10 @@ next-env.d.ts
 #database
 dev.db
 *.db
+*.db-wal
+*.db-shm
+
+# electron desktop build artifacts
+/dist-electron/
+/release/
+/public/vendor/

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CatNess — Business Management System</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #be123c;
+      --accent-soft: #fff1f2;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 28px 24px;
+      margin-bottom: 24px;
+    }
+
+    header .eyebrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 1.85rem;
+      line-height: 1.25;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .nav-links {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn-link {
+      display: inline-block;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-decoration: none;
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-link:hover,
+    .btn-link:focus {
+      background: #9f1239;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 1.25rem;
+      color: var(--text);
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .features {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      header {
+        padding: 36px 32px;
+      }
+
+      .card {
+        padding: 28px 32px;
+      }
+    }
+
+    .feature {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      background: #fcfdff;
+    }
+
+    .feature h3 {
+      margin: 0 0 6px;
+      font-size: 1.02rem;
+      color: var(--accent);
+    }
+
+    .feature p {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    .note {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-size: 0.94rem;
+      color: var(--text);
+    }
+
+    a {
+      color: var(--accent);
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    footer p {
+      margin: 6px 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <span class="eyebrow">Catering &amp; Event Management</span>
+      <h1>CatNess</h1>
+      <p>
+        A local business management application operated by <strong>Luhar Hardik</strong>
+        for day-to-day catering and event operations. Business data is stored locally in a
+        SQLite database on the user&rsquo;s own computer, with optional backups to the
+        user&rsquo;s own Google Drive account over HTTPS.
+      </p>
+      <div class="nav-links">
+        <a class="btn-link" href="privacy.html">Read Privacy Policy</a>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>What CatNess Does</h2>
+      <div class="features">
+        <div class="feature">
+          <h3>Quotations</h3>
+          <p>
+            Create and edit Catering + Decoration or Decoration Only quotations with
+            multi-day schedules, sessions, menu items, custom items, direct-total pricing,
+            one-click conversion to bills, and print/PDF/Word export.
+          </p>
+        </div>
+
+        <div class="feature">
+          <h3>Bills &amp; Payments</h3>
+          <p>
+            Generate invoices with item-wise or direct-total pricing, GST calculation,
+            advance deduction, amount in words, multiple part-payment records, pending
+            due tracking, and print/PDF/Word export.
+          </p>
+        </div>
+
+        <div class="feature">
+          <h3>Cash Book</h3>
+          <p>
+            Record daily income and expense entries by payment method (Cash, UPI, Bank,
+            Cheque), store file attachments locally, optionally link entries to quotations,
+            and export reports to Excel.
+          </p>
+        </div>
+
+        <div class="feature">
+          <h3>Employees</h3>
+          <p>
+            Manage staff profiles, day-by-day monthly attendance, salary advances (Upad), and
+            monthly salary calculations, with Excel report exports.
+          </p>
+        </div>
+
+        <div class="feature">
+          <h3>Backups &amp; Restore</h3>
+          <p>
+            Create automatic or manual local ZIP backups (database, uploaded attachments,
+            and metadata) and restore from validated backups with a pre-restore safety
+            backup. Optionally sync those backup ZIPs to your own Google Drive.
+          </p>
+        </div>
+
+        <div class="feature">
+          <h3>Menu &amp; Event Schedule</h3>
+          <p>
+            Organize food categories, sub-categories, menu items, reusable menu templates,
+            and view booked event dates and guest counts on the event calendar.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Google Drive Backup Integration</h2>
+      <p class="note">
+        Connecting Google Drive is completely optional. All core features and local backups
+        work offline without a Google account. When connected, CatNess requests access only
+        to create and manage backup files it uploads to a dedicated folder in your own Google
+        Drive and to display your connected email address. For full details, please review our
+        <a href="privacy.html">Privacy Policy</a>.
+      </p>
+    </section>
+
+    <footer>
+      <p><strong>CatNess</strong> &middot; Luhar Hardik</p>
+      <p>
+        <a href="privacy.html">Privacy Policy</a> &middot;
+        Contact: <a href="mailto:farziemailhaiyemera@gmai.com">farziemailhaiyemera@gmai.com</a>
+      </p>
+    </footer>
+  </main>
+</body>
+</html>
