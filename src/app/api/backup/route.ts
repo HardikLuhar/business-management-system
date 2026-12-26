@@ -1,10 +1,13 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getBackupHistory, getBackupSettings, updateBackupSettings } from "@/lib/backupService";
 import { restartBackupScheduler } from "@/lib/cronService";
 import { isGoogleConfigured } from "@/lib/googleDriveService";
+import { requirePermission } from "@/lib/rbac";
 
-// GET - Fetch backup history and settings
-export async function GET() {
+// GET - Fetch backup history and settings (Admin only)
+export async function GET(request: NextRequest) {
+  const perm = await requirePermission("backup:manage", request);
+  if (!perm.ok) return perm.response;
   try {
     const [history, settings] = await Promise.all([
       getBackupHistory(),
@@ -47,8 +50,10 @@ export async function GET() {
   }
 }
 
-// POST - Update backup settings
-export async function POST(request: Request) {
+// POST - Update backup settings (Admin only)
+export async function POST(request: NextRequest) {
+  const perm = await requirePermission("backup:manage", request);
+  if (!perm.ok) return perm.response;
   try {
     const body = await request.json();
 

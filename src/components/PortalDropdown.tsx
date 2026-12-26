@@ -17,7 +17,7 @@ export function PortalDropdown({
   onClose,
   triggerRef,
   children,
-  width = 224,
+  width = 220,
   className = "",
 }: PortalDropdownProps) {
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
@@ -28,20 +28,20 @@ export function PortalDropdown({
     const triggerRect = triggerRef.current.getBoundingClientRect();
 
     let left = triggerRect.right - width;
-    let top = triggerRect.bottom + 8;
+    let top = triggerRect.bottom + 6;
 
-    if (left < 16) {
-      left = Math.max(16, triggerRect.left);
+    if (left < 12) {
+      left = Math.max(12, triggerRect.left);
     }
 
-    if (left + width > window.innerWidth - 16) {
-      left = window.innerWidth - width - 16;
+    if (left + width > window.innerWidth - 12) {
+      left = window.innerWidth - width - 12;
     }
 
     if (dropdownRef.current) {
       const dropdownHeight = dropdownRef.current.offsetHeight;
-      if (top + dropdownHeight > window.innerHeight - 16) {
-        top = triggerRect.top - dropdownHeight - 8;
+      if (top + dropdownHeight > window.innerHeight - 12) {
+        top = Math.max(12, triggerRect.top - dropdownHeight - 6);
       }
     }
 
@@ -75,13 +75,19 @@ export function PortalDropdown({
       onClose();
     };
 
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+
     const timer = setTimeout(() => {
       document.addEventListener("mousedown", handleOutsideClick);
+      document.addEventListener("keydown", handleKey);
     }, 0);
 
     return () => {
       clearTimeout(timer);
       document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKey);
     };
   }, [isOpen, onClose, triggerRef]);
 
@@ -97,7 +103,7 @@ export function PortalDropdown({
         width: `${width}px`,
         zIndex: 9999,
       }}
-      className={`rounded-xl bg-surface-700 border border-surface-500/40 shadow-2xl p-1.5 backdrop-blur-md animate-fade-in ${className}`}
+      className={`rounded-xl bg-card border border-line shadow-[0_10px_30px_rgba(24,36,30,0.12),0_1px_3px_rgba(24,36,30,0.06)] p-1.5 animate-fade-in ${className}`}
     >
       {children}
     </div>,

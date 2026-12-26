@@ -2,12 +2,16 @@ import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { numberToWords } from "@/lib/amountInWords";
 import { writeAuditLog } from "@/lib/auditLog";
+import { requirePermission } from "@/lib/rbac";
+import { resolveOptionalDocNumber } from "@/lib/optionalNumber";
 
 // POST - Convert a quotation into a bill in one click
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const quotationId = parseInt(id, 10);
@@ -42,13 +46,14 @@ export async function POST(
       return NextResponse.json({ bill: existingBill, alreadyExists: true }, { status: 200 });
     }
 
-    // Generate unique bill number based on quotation number
-    const baseBillNumber = `INV-${quotation.quotationNumber}`;
-    let billNumber = baseBillNumber;
-    let suffix = 2;
-    while (await prisma.bill.findUnique({ where: { billNumber } })) {
-      billNumber = `${baseBillNumber}-${suffix}`;
-      suffix++;
+    const body = await request.json().catch(() => ({}));
+    const billNumber = resolveOptionalDocNumber(body?.billNumber, "DRAFT");
+    const dupBill = await prisma.bill.findUnique({ where: { billNumber }, select: { id: true } });
+    if (dupBill) {
+      return NextResponse.json(
+        { error: "This bill number already exists. Please use a different number." },
+        { status: 409 }
+      );
     }
 
     const billItems: {
@@ -148,6 +153,8 @@ export async function POST(
 
     const bill = await prisma.bill.create({
       data: {
+        businessId: quotation.businessId,
+        clientId: quotation.clientId,
         billNumber,
         billDate: today,
         customerName: quotation.client.name,

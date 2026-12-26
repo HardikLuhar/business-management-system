@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { deleteBackupById } from "@/lib/backupService";
 import { prisma } from "@/lib/prisma";
 import { deleteBackupFromDrive } from "@/lib/googleDriveService";
+import { requirePermission } from "@/lib/rbac";
 
-// DELETE - Delete a backup by ID (passed as query param)
+// DELETE - Delete a backup by ID (Admin only)
 export async function DELETE(request: NextRequest) {
+  const perm = await requirePermission("backup:manage", request);
+  if (!perm.ok) return perm.response;
   try {
     const { searchParams } = new URL(request.url);
     const idStr = searchParams.get("id");

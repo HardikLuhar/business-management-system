@@ -1,11 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { requirePermission } from "@/lib/rbac";
 
-// PUT - update food item
+// PUT - update food item (Admin/NormalUser)
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const body = await request.json();
@@ -28,11 +31,13 @@ export async function PUT(
   }
 }
 
-// DELETE food item
+// DELETE food item (Admin only)
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("delete:any", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     await prisma.foodItem.delete({ where: { id: parseInt(id) } });

@@ -1,8 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { requirePermission } from "@/lib/rbac";
+import { requireModule } from "@/lib/modules";
 
 // GET all food items (with search and category filter)
 export async function GET(request: NextRequest) {
+  const perm = await requirePermission("read", request);
+  if (!perm.ok) return perm.response;
+  const mod = await requireModule("catering_menu");
+  if (!mod.ok) return mod.response;
   try {
     const searchParams = request.nextUrl.searchParams;
     const search = searchParams.get("search") || "";
@@ -38,8 +44,12 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST - create food item
+// POST - create food item (Admin/NormalUser)
 export async function POST(request: Request) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
+  const mod = await requireModule("catering_menu");
+  if (!mod.ok) return mod.response;
   try {
     const body = await request.json();
     const foodItem = await prisma.foodItem.create({

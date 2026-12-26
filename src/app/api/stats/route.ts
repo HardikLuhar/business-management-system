@@ -1,17 +1,25 @@
 import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { computeBillDues, roundCurrency } from "@/lib/billCalculations";
+import { resolveBusiness } from "@/lib/business";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const business = await resolveBusiness(request);
+    if (!business) {
+      return NextResponse.json({ error: "Invalid business" }, { status: 400 });
+    }
+
     const [totalQuotations, totalFoodItems, totalCategories, totalClients, bills] =
       await Promise.all([
-        prisma.quotation.count({ where: { deletedAt: null } }),
+        prisma.quotation.count({
+          where: { deletedAt: null, businessId: business.id },
+        }),
         prisma.foodItem.count(),
         prisma.category.count(),
         prisma.client.count(),
         prisma.bill.findMany({
-          where: { deletedAt: null },
+          where: { deletedAt: null, businessId: business.id },
           select: {
             id: true,
             finalAmount: true,
@@ -40,6 +48,7 @@ export async function GET() {
     }
 
     const cashBookTotals = await prisma.cashBookDay.aggregate({
+      where: { businessId: business.id },
       _sum: {
         totalIncome: true,
         totalExpense: true,
@@ -53,6 +62,8 @@ export async function GET() {
     };
 
     return NextResponse.json({
+      businessId: business.id,
+      businessName: business.name,
       totalQuotations,
       totalFoodItems,
       totalCategories,

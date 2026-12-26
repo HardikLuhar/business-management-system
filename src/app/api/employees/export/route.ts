@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx-js-style";
+import { requirePermission } from "@/lib/rbac";
+import { parseAttendanceStatusMap, summarizeAttendance } from "@/lib/attendance";
 
 // Helper: get days in a month
 function getDaysInMonth(month: string): number {
@@ -21,6 +23,8 @@ function formatMonth(month: string): string {
 //   month=YYYY-MM
 //   employeeId=<number> (for single exports)
 export async function GET(request: NextRequest) {
+  const perm = await requirePermission("read", request);
+  if (!perm.ok) return perm.response;
   try {
     const searchParams = request.nextUrl.searchParams;
     const type = searchParams.get("type") || "salary_all";
@@ -78,6 +82,18 @@ export async function GET(request: NextRequest) {
       fill: { patternType: "solid" as const, fgColor: { rgb: "F0FDF4" } },
       border: { bottom: { style: "thin" as const, color: { rgb: "E0E0E0" } } },
     };
+    const sHalfDay = {
+      font: { name: "Calibri", sz: 10, bold: true, color: { rgb: "B45309" } },
+      alignment: { horizontal: "center" as const, vertical: "center" as const },
+      fill: { patternType: "solid" as const, fgColor: { rgb: "FFFBEB" } },
+      border: { bottom: { style: "thin" as const, color: { rgb: "E0E0E0" } } },
+    };
+    const sLeave = {
+      font: { name: "Calibri", sz: 10, bold: true, color: { rgb: "1D4ED8" } },
+      alignment: { horizontal: "center" as const, vertical: "center" as const },
+      fill: { patternType: "solid" as const, fgColor: { rgb: "EFF6FF" } },
+      border: { bottom: { style: "thin" as const, color: { rgb: "E0E0E0" } } },
+    };
     const sAmount = {
       font: { name: "Calibri", sz: 10 },
       alignment: { horizontal: "right" as const, vertical: "center" as const },
@@ -122,9 +138,9 @@ export async function GET(request: NextRequest) {
         },
       });
 
-      const attMap = new Map<number, number[]>();
+      const attMap = new Map<number, Record<string, string>>();
       for (const att of attendances) {
-        attMap.set(att.employeeId, JSON.parse(att.absentDays) as number[]);
+        attMap.set(att.employeeId, parseAttendanceStatusMap(att.statusJson, att.absentDays));
       }
 
       const ws: XLSX.WorkSheet = {};
@@ -135,48 +151,60 @@ export async function GET(request: NextRequest) {
         if (r > maxRow) maxRow = r;
       };
 
-      const totalCols = totalDays + 3; // Name + days + Present + Absent
+      const totalCols = totalDays + 7; // Name + Role + days + P + A + HD + L + Paid Days
 
       // Title
       writeCell(0, 0, `${companyName} - Attendance Register`, sTitle);
       for (let c = 1; c < totalCols; c++) writeCell(0, c, "", sTitle);
 
       // Subtitle
-      writeCell(1, 0, monthDisplay, sSubtitle);
+      writeCell(1, 0, `${monthDisplay} (P=Present, A=Absent, HD=Half Day, L=Leave)`, sSubtitle);
       for (let c = 1; c < totalCols; c++) writeCell(1, c, "", sSubtitle);
 
       // Headers
       writeCell(3, 0, "Employee", sHeader);
+      writeCell(3, 1, "Role", sHeader);
       for (let d = 1; d <= totalDays; d++) {
-        writeCell(3, d, d, sHeader);
+        writeCell(3, d + 1, d, sHeader);
       }
-      writeCell(3, totalDays + 1, "Present", sHeader);
-      writeCell(3, totalDays + 2, "Absent", sHeader);
+      writeCell(3, totalDays + 2, "Present", sHeader);
+      writeCell(3, totalDays + 3, "Absent", sHeader);
+      writeCell(3, totalDays + 4, "Half Day", sHeader);
+      writeCell(3, totalDays + 5, "Leave", sHeader);
+      writeCell(3, totalDays + 6, "Paid Days", sHeader);
 
       // Data
       let row = 4;
       for (const emp of employees) {
-        const absent = attMap.get(emp.id) || [];
-        const absentSet = new Set(absent);
+        const statusMap = attMap.get(emp.id) || {};
+        const summary = summarizeAttendance(statusMap, totalDays);
 
         writeCell(row, 0, emp.name, sData);
+        writeCell(row, 1, emp.role || "—", sData);
         for (let d = 1; d <= totalDays; d++) {
-          if (absentSet.has(d)) {
-            writeCell(row, d, "✗", sAbsent);
+          const st = statusMap[String(d)];
+          if (st === "Absent") {
+            writeCell(row, d + 1, "A", sAbsent);
+          } else if (st === "HalfDay") {
+            writeCell(row, d + 1, "HD", sHalfDay);
+          } else if (st === "Leave") {
+            writeCell(row, d + 1, "L", sLeave);
           } else {
-            writeCell(row, d, "✓", sPresent);
+            writeCell(row, d + 1, "P", sPresent);
           }
         }
-        const presentCount = totalDays - absent.length;
-        writeCell(row, totalDays + 1, presentCount, sDataCenter);
-        writeCell(row, totalDays + 2, absent.length, sDataCenter);
+        writeCell(row, totalDays + 2, summary.presentDays, sDataCenter, "n");
+        writeCell(row, totalDays + 3, summary.absentDays, sDataCenter, "n");
+        writeCell(row, totalDays + 4, summary.halfDays, sDataCenter, "n");
+        writeCell(row, totalDays + 5, summary.leaveDays, sDataCenter, "n");
+        writeCell(row, totalDays + 6, summary.paidDays, sDataCenter, "n", "0.0");
         row++;
       }
 
       // Column widths
-      const cols: { wpx: number }[] = [{ wpx: 150 }];
-      for (let d = 0; d < totalDays; d++) cols.push({ wpx: 28 });
-      cols.push({ wpx: 60 }, { wpx: 60 });
+      const cols: { wpx: number }[] = [{ wpx: 150 }, { wpx: 95 }];
+      for (let d = 0; d < totalDays; d++) cols.push({ wpx: 30 });
+      cols.push({ wpx: 58 }, { wpx: 58 }, { wpx: 62 }, { wpx: 54 }, { wpx: 68 });
       ws["!cols"] = cols;
 
       // Merges
@@ -340,9 +368,9 @@ export async function GET(request: NextRequest) {
         },
       });
 
-      const attMap = new Map<number, number[]>();
+      const attMap = new Map<number, Record<string, string>>();
       for (const att of attendances) {
-        attMap.set(att.employeeId, JSON.parse(att.absentDays) as number[]);
+        attMap.set(att.employeeId, parseAttendanceStatusMap(att.statusJson, att.absentDays));
       }
 
       const upadMap = new Map<number, number>();
@@ -358,16 +386,29 @@ export async function GET(request: NextRequest) {
         if (r > maxRow) maxRow = r;
       };
 
+      const lastCol = 10;
       // Title
       writeCell(0, 0, `${companyName} - Salary Report`, sTitle);
-      for (let c = 1; c <= 6; c++) writeCell(0, c, "", sTitle);
+      for (let c = 1; c <= lastCol; c++) writeCell(0, c, "", sTitle);
 
       // Subtitle
-      writeCell(1, 0, `${monthDisplay} (${totalDays} days)`, sSubtitle);
-      for (let c = 1; c <= 6; c++) writeCell(1, c, "", sSubtitle);
+      writeCell(1, 0, `${monthDisplay} (${totalDays} days) — Leave: paid, Half Day: 0.5 day paid, Absent: unpaid`, sSubtitle);
+      for (let c = 1; c <= lastCol; c++) writeCell(1, c, "", sSubtitle);
 
       // Headers
-      const headers = ["Employee", "Monthly Salary", "Present", "Absent", "Attendance Salary", "Total Upad", "Final Payable"];
+      const headers = [
+        "Employee",
+        "Role",
+        "Monthly Salary",
+        "Present",
+        "Absent",
+        "Half Day",
+        "Leave",
+        "Paid Days",
+        "Attendance Salary",
+        "Total Upad",
+        "Final Payable",
+      ];
       headers.forEach((h, c) => writeCell(3, c, h, sHeader));
 
       // Data
@@ -375,48 +416,56 @@ export async function GET(request: NextRequest) {
       let grandTotal = 0;
 
       for (const emp of employees) {
-        const absent = attMap.get(emp.id) || [];
-        const presentDays = totalDays - absent.length;
+        const statusMap = attMap.get(emp.id) || {};
+        const summary = summarizeAttendance(statusMap, totalDays);
         const perDay = emp.monthlySalary / totalDays;
-        const attendanceSalary = Math.round(perDay * presentDays * 100) / 100;
+        const attendanceSalary = Math.round(perDay * summary.paidDays * 100) / 100;
         const totalUpad = upadMap.get(emp.id) || 0;
         const finalPayable = Math.round((attendanceSalary - totalUpad) * 100) / 100;
         grandTotal += finalPayable;
 
         writeCell(row, 0, emp.name, sData);
-        writeCell(row, 1, emp.monthlySalary, sAmount, "n", "#,##0.00");
-        writeCell(row, 2, presentDays, sDataCenter, "n");
-        writeCell(row, 3, absent.length, sDataCenter, "n");
-        writeCell(row, 4, attendanceSalary, sAmount, "n", "#,##0.00");
-        writeCell(row, 5, totalUpad, sAmount, "n", "#,##0.00");
-        writeCell(row, 6, finalPayable, sAmount, "n", "#,##0.00");
+        writeCell(row, 1, emp.role || "—", sData);
+        writeCell(row, 2, emp.monthlySalary, sAmount, "n", "#,##0.00");
+        writeCell(row, 3, summary.presentDays, sDataCenter, "n");
+        writeCell(row, 4, summary.absentDays, sDataCenter, "n");
+        writeCell(row, 5, summary.halfDays, sDataCenter, "n");
+        writeCell(row, 6, summary.leaveDays, sDataCenter, "n");
+        writeCell(row, 7, summary.paidDays, sDataCenter, "n", "0.0");
+        writeCell(row, 8, attendanceSalary, sAmount, "n", "#,##0.00");
+        writeCell(row, 9, totalUpad, sAmount, "n", "#,##0.00");
+        writeCell(row, 10, finalPayable, sAmount, "n", "#,##0.00");
         row++;
       }
 
       // Totals
       row++;
-      for (let c = 0; c <= 4; c++) writeCell(row, c, "", sEmpty);
-      writeCell(row, 5, "Grand Total:", sTotalLabel);
-      writeCell(row, 6, Math.round(grandTotal * 100) / 100, sTotalValue, "n", "#,##0.00");
+      for (let c = 0; c <= 8; c++) writeCell(row, c, "", sEmpty);
+      writeCell(row, 9, "Grand Total:", sTotalLabel);
+      writeCell(row, 10, Math.round(grandTotal * 100) / 100, sTotalValue, "n", "#,##0.00");
 
       // Column widths
       ws["!cols"] = [
-        { wpx: 160 },
-        { wpx: 110 },
-        { wpx: 70 },
-        { wpx: 70 },
-        { wpx: 120 },
-        { wpx: 100 },
-        { wpx: 120 },
+        { wpx: 150 },
+        { wpx: 95 },
+        { wpx: 105 },
+        { wpx: 62 },
+        { wpx: 62 },
+        { wpx: 64 },
+        { wpx: 56 },
+        { wpx: 68 },
+        { wpx: 118 },
+        { wpx: 96 },
+        { wpx: 112 },
       ];
 
       // Merges
       ws["!merges"] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
-        { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } },
+        { s: { r: 0, c: 0 }, e: { r: 0, c: lastCol } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: lastCol } },
       ];
 
-      ws["!ref"] = `A1:G${row + 1}`;
+      ws["!ref"] = `A1:K${row + 1}`;
 
       XLSX.utils.book_append_sheet(wb, ws, "Salary Report");
     }

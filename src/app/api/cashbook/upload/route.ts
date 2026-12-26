@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
+import { requirePermission } from "@/lib/rbac";
 
 export function getUploadsDir(): string {
   return path.join(process.cwd(), "uploads");
 }
 
-// POST - handle file upload for cash book attachments
+// POST - handle file upload for cash book attachments (Admin/NormalUser)
 export async function POST(request: NextRequest) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;

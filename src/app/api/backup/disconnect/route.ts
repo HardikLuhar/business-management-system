@@ -1,8 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { disconnectGoogleDrive } from "@/lib/googleDriveService";
+import { requirePermission } from "@/lib/rbac";
 
-// POST - Disconnect Google Drive
-export async function POST() {
+// POST - Disconnect Google Drive (Admin only)
+export async function POST(request: NextRequest) {
+  const perm = await requirePermission("backup:manage", request);
+  if (!perm.ok) return perm.response;
   try {
     await disconnectGoogleDrive();
 

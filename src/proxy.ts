@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
+import { getSessionFromRequest } from "@/lib/auth";
 
 const PUBLIC_PATHS = [
+  "/site",
   "/login",
   "/api/auth/login",
   "/api/auth/setup",
@@ -17,8 +18,7 @@ export async function proxy(request: NextRequest) {
     (p) => pathname === p || pathname.startsWith(p + "/")
   );
 
-  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const session = await verifySessionToken(token);
+  const session = await getSessionFromRequest(request);
 
   if (pathname === "/login") {
     if (session) {
@@ -54,6 +54,6 @@ export const config = {
      * - _next/image (image optimization files)
      * - favicon.ico
      */
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.png|images/).*)",
   ],
 };

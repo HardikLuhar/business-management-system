@@ -11,11 +11,15 @@ import {
   Receipt,
   MessageCircle,
   Loader2,
+  CalendarCheck2,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
 import { QuotationPreview } from "@/components/QuotationPreview";
 import { buildQuotationWhatsAppMessage, openWhatsAppShare } from "@/lib/whatsapp";
 import { downloadElementAsPdf, printElementById } from "@/lib/printAndPdf";
+import { useBusiness } from "@/components/BusinessContext";
+import { useAppConfig } from "@/components/AppConfigContext";
+import { useAuth } from "@/components/AuthContext";
 import Link from "next/link";
 
 interface SessionItemDetail {
@@ -42,6 +46,7 @@ interface QuotationDayDetail {
 
 interface QuotationDetail {
   id: number;
+  businessId?: number;
   quotationNumber: string;
   client: { id: number; name: string; contact: string; address: string };
   venue: string;
@@ -71,6 +76,9 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
   const [loading, setLoading] = useState(true);
   const [converting, setConverting] = useState(false);
   const { showToast } = useToast();
+  const { forceSetBusinessId } = useBusiness();
+  const { isModuleEnabled } = useAppConfig();
+  const { canWrite } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -80,6 +88,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
       fetch("/api/settings").then((r) => r.json()),
     ]).then(([q, settings]) => {
       if (!active) return;
+      if (q?.businessId) forceSetBusinessId(q.businessId);
       setQuotation(q);
       setCompanySettings(settings);
       setLoading(false);
@@ -87,7 +96,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, forceSetBusinessId]);
 
   const updateStatus = async (status: string) => {
     if (!quotation) return;
@@ -124,31 +133,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
   const convertToBill = async () => {
     if (!quotation || converting) return;
     setConverting(true);
-    try {
-      const res = await fetch(`/api/quotations/${quotation.id}/convert-to-bill`, {
-        method: "POST",
-      });
-      const text = await res.text();
-      let data: { bill?: { id: number; billNumber: string }; alreadyExists?: boolean; error?: string } = {};
-      try {
-        data = text ? JSON.parse(text) : {};
-      } catch {
-        throw new Error("Server returned an invalid response");
-      }
-      if (!res.ok || !data.bill?.id) {
-        throw new Error(data.error || "Failed to convert to bill");
-      }
-      if (data.alreadyExists) {
-        showToast(`Bill ${data.bill.billNumber} already exists. Opening existing bill.`);
-        router.push(`/bills/${data.bill.id}`);
-      } else {
-        showToast(`Bill ${data.bill.billNumber} created! Please check GST settings.`);
-        router.push(`/bills/${data.bill.id}/edit?fromConversion=1`);
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to convert to bill", "error");
-      setConverting(false);
-    }
+    router.push(`/bills/new?quotationId=${quotation.id}`);
   };
 
   const handlePrint = async () => {
@@ -171,7 +156,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
     if (!quotation) return;
     try {
       await downloadElementAsPdf("quotation-preview", `${quotation.quotationNumber}.pdf`, 0.4);
-      showToast("PDF downloaded!");
+      showToast("Choose Save as PDF in the print dialog");
     } catch (e) {
       console.error(e);
       showToast("Failed to generate PDF", "error");
@@ -337,7 +322,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
   if (loading) {
     return (
       <div className="p-8 flex items-center justify-center h-full">
-        <div className="text-surface-200">Loading quotation...</div>
+        <div className="text-ink-muted text-sm">Loading quotation...</div>
       </div>
     );
   }
@@ -345,8 +330,8 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
   if (!quotation) {
     return (
       <div className="p-8 text-center">
-        <h2 className="text-xl text-white">Quotation not found</h2>
-        <Link href="/quotations" className="btn-primary mt-4 inline-flex">
+        <h2 className="text-lg font-semibold text-ink">Quotation not found</h2>
+        <Link href="/quotations" className="btn-primary btn-sm mt-4 inline-flex">
           Back to Quotations
         </Link>
       </div>
@@ -401,18 +386,18 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
   };
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-6">
+    <div className="p-5 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div className="flex items-center gap-4">
-          <Link href="/quotations" className="btn-icon">
+      <div className="flex items-start justify-between flex-wrap gap-4">
+        <div className="flex items-center gap-3">
+          <Link href="/quotations" className="btn-icon" aria-label="Back to quotations">
             <ArrowLeft size={18} />
           </Link>
           <div>
-            <h1 className="text-2xl font-bold text-white">
-              Quotation <span className="text-brand-400 font-mono">{quotation.quotationNumber}</span>
+            <h1 className="text-xl font-semibold text-ink">
+              Quotation <span className="text-forest font-mono">{quotation.quotationNumber}</span>
             </h1>
-            <p className="text-surface-200 text-sm">
+            <p className="text-ink-muted text-xs mt-0.5">
               Created {new Date(quotation.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
             </p>
           </div>
@@ -421,7 +406,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
           <select
             value={quotation.status}
             onChange={(e) => updateStatus(e.target.value)}
-            className="form-input w-auto text-sm"
+            className="form-select !w-auto !py-1.5 text-xs"
           >
             <option value="Draft">Draft</option>
             <option value="Sent">Sent</option>
@@ -429,47 +414,60 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
             <option value="Rejected">Rejected</option>
           </select>
 
+          {canWrite &&
+            isModuleEnabled("catering_events") &&
+            quotation.status !== "Rejected" && (
+              <Link
+                href={`/catering-events/new?quotationId=${quotation.id}`}
+                className={quotation.status === "Accepted" ? "btn-primary btn-sm" : "btn-secondary btn-sm"}
+                title="Create a Catering Event from this quotation"
+              >
+                <CalendarCheck2 size={14} />
+                Create Event
+              </Link>
+            )}
+
           <button
             onClick={convertToBill}
             disabled={converting}
-            className="btn-primary"
-            title="Convert quotation to bill in one click"
+            className="btn-primary btn-sm"
+            title="Convert quotation to bill"
           >
-            {converting ? <Loader2 size={16} className="animate-spin" /> : <Receipt size={16} />}
-            {converting ? "Converting..." : "Convert to Bill"}
+            {converting ? <Loader2 size={14} className="animate-spin" /> : <Receipt size={14} />}
+            {converting ? "Opening..." : "Convert to Bill"}
           </button>
 
           <button
             onClick={handleWhatsAppShare}
-            className="btn-secondary"
-            style={{ color: "#4ade80", borderColor: "rgba(74,222,128,0.3)" }}
+            className="btn-secondary btn-sm !text-success-fg !border-success-border hover:!bg-success-bg"
             title="Share on WhatsApp"
           >
-            <MessageCircle size={16} />
+            <MessageCircle size={14} />
             WhatsApp
           </button>
 
-          <Link href={`/quotations/${id}/edit`} className="btn-secondary" title="Edit">
-            <PenLine size={16} />
+          <Link href={`/quotations/${id}/edit`} className="btn-secondary btn-sm" title="Edit">
+            <PenLine size={14} />
             Edit
           </Link>
-          <button onClick={handlePrint} className="btn-secondary" title="Print">
-            <Printer size={16} />
+          <button onClick={handlePrint} className="btn-secondary btn-sm" title="Print">
+            <Printer size={14} />
             Print
           </button>
-          <button onClick={generatePDF} className="btn-secondary" title="Download PDF">
-            <FileText size={16} />
+          <button onClick={generatePDF} className="btn-secondary btn-sm" title="Choose Save as PDF">
+            <FileText size={14} />
             PDF
           </button>
-          <button onClick={generateDocx} className="btn-secondary" title="Download Word">
-            <FileType size={16} />
+          <button onClick={generateDocx} className="btn-secondary btn-sm" title="Download Word">
+            <FileType size={14} />
             Word
           </button>
         </div>
       </div>
 
-      {/* Preview */}
-      <QuotationPreview
+      {/* Preview (kept crisp white A4 printable layout) */}
+      <div className="card overflow-hidden bg-white">
+        <QuotationPreview
         companySettings={companySettings}
         clientName={quotation.client.name}
         clientContact={quotation.client.contact}
@@ -491,6 +489,7 @@ export default function QuotationDetailPage({ params }: { params: Promise<{ id: 
         quotationNumber={quotation.quotationNumber}
         quotationType={quotation.quotationType}
       />
+      </div>
     </div>
   );
 }

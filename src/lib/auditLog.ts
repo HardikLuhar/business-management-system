@@ -1,22 +1,56 @@
 import { prisma } from "./prisma";
+import { getCurrentSession } from "./auth";
 
-type EntityType = "Bill" | "BillPayment" | "Quotation" | "CashBookEntry" | "Employee" | "AdminAuth";
+export type AuditEntityType =
+  | "Bill"
+  | "BillPayment"
+  | "Quotation"
+  | "CashBookEntry"
+  | "Employee"
+  | "AdminAuth"
+  | "Client"
+  | "User"
+  | "AppConfig"
+  | "CateringEvent"
+  | "FarmhouseProperty"
+  | "FarmhouseQuotation"
+  | "FarmhouseEvent"
+  | "SecurityDeposit"
+  | "PropertyBlockedDate";
+
 type Action = "CREATE" | "UPDATE" | "DELETE" | "RESTORE";
 
 interface AuditOptions {
-  entityType: EntityType;
+  entityType: AuditEntityType;
   entityId: number;
   action: Action;
   description?: string;
   changes?: Record<string, { old: unknown; new: unknown }>;
+  userId?: number | null;
+  username?: string | null;
 }
 
 /**
- * Writes an audit log entry for financial data changes.
- * Never throws — audit logging should not break the main operation.
+ * Writes an audit log entry for financial/security changes, automatically
+ * recording which user performed the action. Never throws.
  */
 export async function writeAuditLog(options: AuditOptions): Promise<void> {
   try {
+    let userId = options.userId ?? null;
+    let username = options.username ?? null;
+
+    if (userId === null && username === null) {
+      try {
+        const session = await getCurrentSession();
+        if (session) {
+          userId = session.uid;
+          username = session.sub;
+        }
+      } catch {
+        /* outside request context (e.g. cron) */
+      }
+    }
+
     await prisma.auditLog.create({
       data: {
         entityType: options.entityType,
@@ -24,6 +58,8 @@ export async function writeAuditLog(options: AuditOptions): Promise<void> {
         action: options.action,
         description: options.description || "",
         changes: JSON.stringify(options.changes || {}),
+        userId,
+        username,
       },
     });
   } catch (err) {

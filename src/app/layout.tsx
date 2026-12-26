@@ -1,12 +1,32 @@
-import { GujaratiTyping } from "@/components/GujaratiTyping";
 import type { Metadata } from "next";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import { Sidebar } from "@/components/Sidebar";
 import { ToastProvider } from "@/components/Toast";
+import { AuthProvider } from "@/components/AuthContext";
+import { AppConfigProvider } from "@/components/AppConfigContext";
+import { UnsavedChangesProvider } from "@/components/UnsavedChangesContext";
+import { BusinessProvider } from "@/components/BusinessContext";
+import { ShellProvider } from "@/components/ShellContext";
+import { ConfirmDialogProvider } from "@/components/ui/ConfirmDialog";
+import { AppShellFrame } from "@/components/AppShellFrame";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "Business Management System",
-  description: "Complete Business Management System — Quotations, Bills, Menu Management, and more.",
+  title: "CatNess — Business Management System",
+  description: "Complete Business Management System — Catering & Farmhouse operations.",
 };
 
 export default function RootLayout({
@@ -15,22 +35,26 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body className="antialiased" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="antialiased bg-app text-ink font-sans" suppressHydrationWarning>
         <ToastProvider>
-          <div className="flex h-screen overflow-hidden">
-            <Sidebar />
-            <main className="flex-1 overflow-y-auto">
-              {children}
-            </main>
-          </div>
-          <GujaratiTyping />
+          <ConfirmDialogProvider>
+            <AuthProvider>
+              <AppConfigProvider>
+                <UnsavedChangesProvider>
+                  <BusinessProvider>
+                    <ShellProvider>
+                      <AppShellFrame>{children}</AppShellFrame>
+                    </ShellProvider>
+                  </BusinessProvider>
+                </UnsavedChangesProvider>
+              </AppConfigProvider>
+            </AuthProvider>
+          </ConfirmDialogProvider>
         </ToastProvider>
       </body>
     </html>

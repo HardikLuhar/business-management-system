@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { uploadPendingBackups, tryCloudUpload } from "@/lib/googleDriveService";
+import { requirePermission } from "@/lib/rbac";
 
-// POST - Manually trigger cloud upload
+// POST - Manually trigger cloud upload (Admin only)
 export async function POST(request: NextRequest) {
+  const perm = await requirePermission("backup:manage", request);
+  if (!perm.ok) return perm.response;
   try {
     const body = await request.json().catch(() => ({}));
     const { backupId } = body as { backupId?: number };

@@ -1,8 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getAuthUrl, isGoogleConfigured } from "@/lib/googleDriveService";
+import { requirePermission } from "@/lib/rbac";
 
-// POST - Returns the Google OAuth authorization URL
-export async function POST() {
+// POST - Returns the Google OAuth authorization URL (Admin only)
+export async function POST(request: NextRequest) {
+  const perm = await requirePermission("backup:manage", request);
+  if (!perm.ok) return perm.response;
   try {
     if (!isGoogleConfigured()) {
       return NextResponse.json(

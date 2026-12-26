@@ -96,3 +96,30 @@ export function buildBillWhatsAppMessage(params: {
   lines.push("Thank you for your business!");
   return lines.join("\n");
 }
+
+export function buildFarmhouseQuotationWhatsAppMessage(params: {
+  companyName: string;
+  quotationNumber: string;
+  clientName: string;
+  propertyName: string;
+  checkInDate: string;
+  checkInTime: string;
+  checkOutDate: string;
+  checkOutTime: string;
+  guests: number;
+  totalAmount: number;
+}): string {
+  const lines: string[] = [];
+  lines.push(`*${params.companyName || "Farmhouse Bookings"}*`);
+  lines.push(`*Farmhouse Quotation #${params.quotationNumber}*`);
+  lines.push(`Dear ${params.clientName},`);
+  lines.push(`Property: ${params.propertyName}`);
+  lines.push(`Check-in: ${params.checkInDate} at ${params.checkInTime}`);
+  lines.push(`Check-out: ${params.checkOutDate} at ${params.checkOutTime}`);
+  if (params.guests > 0) lines.push(`Guests: ${params.guests}`);
+  lines.push("");
+  lines.push(`*Estimated Total:* ₹${params.totalAmount.toLocaleString("en-IN")}`);
+  lines.push("");
+  lines.push("Thank you for your enquiry! Please let us know if you'd like to confirm your booking.");
+  return lines.join("\n");
+}

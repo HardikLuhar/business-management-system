@@ -12,14 +12,14 @@ import {
   MessageCircle,
   Plus,
   IndianRupee,
-  CheckCircle2,
-  Clock,
   ExternalLink,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
 import { BillPreview } from "@/components/BillPreview";
 import { buildBillWhatsAppMessage, openWhatsAppShare } from "@/lib/whatsapp";
 import { downloadElementAsPdf, printElementById } from "@/lib/printAndPdf";
+import { useBusiness } from "@/components/BusinessContext";
+import { StatusBadge, useConfirm } from "@/components/ui";
 import Link from "next/link";
 
 interface BillItemDetail {
@@ -42,6 +42,7 @@ interface BillPaymentDetail {
 
 interface BillDetail {
   id: number;
+  businessId?: number;
   billNumber: string;
   billDate: string;
   customerName: string;
@@ -76,6 +77,8 @@ export default function BillDetailPage({
   const [companySettings, setCompanySettings] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
   const { showToast } = useToast();
+  const confirm = useConfirm();
+  const { forceSetBusinessId } = useBusiness();
   const router = useRouter();
 
   // Payment form state
@@ -101,6 +104,7 @@ export default function BillDetailPage({
       fetch("/api/settings").then((r) => r.json()),
     ]).then(([b, settings]) => {
       if (!active) return;
+      if (b?.businessId) forceSetBusinessId(b.businessId);
       setBill(b);
       setCompanySettings(settings);
       setLoading(false);
@@ -108,7 +112,7 @@ export default function BillDetailPage({
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, forceSetBusinessId]);
 
   const handlePrint = async () => {
     const ok = await printElementById("bill-preview", `Bill ${bill?.billNumber || ""}`);
@@ -131,7 +135,7 @@ export default function BillDetailPage({
     if (!bill) return;
     try {
       await downloadElementAsPdf("bill-preview", `Bill-${bill.billNumber}.pdf`, 0.3);
-      showToast("PDF downloaded!");
+      showToast("Choose Save as PDF in the print dialog");
     } catch (e) {
       console.error(e);
       showToast("Failed to generate PDF", "error");
@@ -297,10 +301,17 @@ export default function BillDetailPage({
   };
 
   const handleDelete = async () => {
-    if (!bill || !confirm(`Delete bill ${bill.billNumber}?`)) return;
+    if (!bill) return;
+    const ok = await confirm({
+      title: "Delete bill",
+      message: `Delete bill ${bill.billNumber}?`,
+      confirmLabel: "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       await fetch(`/api/bills/${id}`, { method: "DELETE" });
-      showToast("Bill deleted!");
+      showToast("Bill deleted");
       router.push("/bills");
     } catch {
       showToast("Failed to delete", "error");
@@ -368,7 +379,13 @@ export default function BillDetailPage({
   };
 
   const handleDeletePayment = async (paymentId: number) => {
-    if (!confirm("Remove this payment record?")) return;
+    const ok = await confirm({
+      title: "Remove payment",
+      message: "Remove this payment record from the bill?",
+      confirmLabel: "Remove",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/bills/${id}/payments/${paymentId}`, {
         method: "DELETE",
@@ -384,7 +401,7 @@ export default function BillDetailPage({
   if (loading) {
     return (
       <div className="p-8 flex items-center justify-center h-full">
-        <div className="text-surface-200">Loading bill...</div>
+        <div className="text-ink-muted text-sm">Loading bill...</div>
       </div>
     );
   }
@@ -392,8 +409,8 @@ export default function BillDetailPage({
   if (!bill) {
     return (
       <div className="p-8 text-center">
-        <h2 className="text-xl text-white">Bill not found</h2>
-        <Link href="/bills" className="btn-primary mt-4 inline-flex">
+        <h2 className="text-lg font-semibold text-ink">Bill not found</h2>
+        <Link href="/bills" className="btn-primary btn-sm mt-4 inline-flex">
           Back to Bills
         </Link>
       </div>
@@ -404,86 +421,71 @@ export default function BillDetailPage({
   const pendingAmount = bill.pendingAmount ?? bill.finalAmount;
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-6">
+    <div className="p-5 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div className="flex items-center gap-4">
-          <Link href="/bills" className="btn-icon">
+      <div className="flex items-start justify-between flex-wrap gap-4">
+        <div className="flex items-center gap-3">
+          <Link href="/bills" className="btn-icon" aria-label="Back to bills">
             <ArrowLeft size={18} />
           </Link>
           <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-bold text-white">
-                Bill <span className="text-brand-400 font-mono">{bill.billNumber}</span>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl font-semibold text-ink">
+                Bill <span className="text-forest font-mono">{bill.billNumber}</span>
               </h1>
               {bill.quotation && (
                 <Link
                   href={`/quotations/${bill.quotation.id}`}
-                  className="text-xs px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 flex items-center gap-1 hover:bg-blue-500/25"
+                  className="badge badge-info hover:opacity-85"
                 >
                   From {bill.quotation.quotationNumber}
                   <ExternalLink size={11} />
                 </Link>
               )}
             </div>
-            <p className="text-surface-200 text-sm">
+            <p className="text-ink-muted text-xs mt-0.5">
               Created {new Date(bill.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            className="btn-secondary"
-            style={{ color: "#4ade80", borderColor: "rgba(74,222,128,0.3)" }}
+            className="btn-secondary btn-sm !text-success-fg !border-success-border hover:!bg-success-bg"
             onClick={handleWhatsAppShare}
           >
-            <MessageCircle size={16} />
+            <MessageCircle size={14} />
             WhatsApp
           </button>
-          <Link href={`/bills/${bill.id}/edit`} className="btn-secondary">
-            <PenLine size={16} />
+          <Link href={`/bills/${bill.id}/edit`} className="btn-secondary btn-sm">
+            <PenLine size={14} />
             Edit
           </Link>
-          <button className="btn-secondary" onClick={handlePrint}>
-            <Printer size={16} />
+          <button className="btn-secondary btn-sm" onClick={handlePrint}>
+            <Printer size={14} />
             Print
           </button>
-          <button className="btn-secondary" onClick={generatePDF}>
-            <FileText size={16} />
+          <button className="btn-secondary btn-sm" onClick={generatePDF} title="Choose Save as PDF">
+            <FileText size={14} />
             PDF
           </button>
-          <button className="btn-secondary" onClick={generateDocx}>
-            <FileType size={16} />
+          <button className="btn-secondary btn-sm" onClick={generateDocx}>
+            <FileType size={14} />
             DOCX
           </button>
-          <button className="btn-danger" onClick={handleDelete}>
-            <Trash2 size={16} />
+          <button className="btn-danger btn-sm" onClick={handleDelete}>
+            <Trash2 size={14} />
             Delete
           </button>
         </div>
       </div>
 
       {/* Payment Tracking Card */}
-      <div className="glass-card p-6">
-        <div className="flex items-center justify-between flex-wrap gap-4 mb-5">
-          <div className="flex items-center gap-3">
-            <IndianRupee size={18} className="text-brand-400" />
-            <h2 className="text-base font-semibold text-white">Payment Tracking</h2>
-            <span
-              className={`badge text-xs ${
-                bill.paymentStatus === "Paid"
-                  ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                  : bill.paymentStatus === "Partial"
-                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                  : "bg-red-500/15 text-red-400 border border-red-500/30"
-              }`}
-            >
-              {bill.paymentStatus === "Paid" ? (
-                <span className="flex items-center gap-1"><CheckCircle2 size={12} /> Paid</span>
-              ) : (
-                <span className="flex items-center gap-1"><Clock size={12} /> {bill.paymentStatus}</span>
-              )}
-            </span>
+      <div className="card p-5 space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-2.5">
+            <IndianRupee size={16} className="text-forest" />
+            <h2 className="text-sm font-semibold text-ink">Payment Tracking</h2>
+            <StatusBadge status={bill.paymentStatus} />
           </div>
           {pendingAmount > 0 && (
             <button
@@ -491,49 +493,49 @@ export default function BillDetailPage({
                 setPaymentAmount(String(pendingAmount));
                 setShowPaymentForm(!showPaymentForm);
               }}
-              className="btn-primary text-sm py-2"
+              className="btn-primary btn-sm"
             >
-              <Plus size={15} />
+              <Plus size={14} />
               Record Payment
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-          <div className="rounded-xl p-4 bg-surface-800/60 border border-surface-500/20">
-            <span className="text-xs text-surface-200 uppercase">Total Billed</span>
-            <p className="text-xl font-bold text-white mt-1 tabular-nums">
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line rounded-lg border border-line bg-sidebar/50 overflow-hidden">
+          <div className="p-4">
+            <span className="text-xs font-medium text-ink-muted">Total Billed</span>
+            <p className="text-xl font-semibold text-ink mt-1 tabular-nums">
               ₹{bill.finalAmount.toLocaleString("en-IN")}
             </p>
           </div>
-          <div className="rounded-xl p-4 bg-surface-800/60 border border-surface-500/20">
-            <span className="text-xs text-surface-200 uppercase">Total Paid</span>
-            <p className="text-xl font-bold text-emerald-400 mt-1 tabular-nums">
+          <div className="p-4">
+            <span className="text-xs font-medium text-ink-muted">Total Paid</span>
+            <p className="text-xl font-semibold text-success-fg mt-1 tabular-nums">
               ₹{paidAmount.toLocaleString("en-IN")}
             </p>
             {bill.lessAdvance > 0 && (
-              <p className="text-[11px] text-surface-300 mt-0.5">
+              <p className="text-[11px] text-ink-muted mt-0.5 tabular-nums">
                 Advance ₹{bill.lessAdvance.toLocaleString("en-IN")} + Payments ₹
                 {Math.max(0, paidAmount - bill.lessAdvance).toLocaleString("en-IN")}
               </p>
             )}
           </div>
-          <div className="rounded-xl p-4 bg-surface-800/60 border border-surface-500/20">
-            <span className="text-xs text-surface-200 uppercase">Pending Due</span>
-            <p className={`text-xl font-bold mt-1 tabular-nums ${pendingAmount > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+          <div className="p-4">
+            <span className="text-xs font-medium text-ink-muted">Pending Due</span>
+            <p className={`text-xl font-semibold mt-1 tabular-nums ${pendingAmount > 0 ? "text-warning-fg" : "text-success-fg"}`}>
               ₹{pendingAmount.toLocaleString("en-IN")}
             </p>
           </div>
         </div>
 
         {showPaymentForm && (
-          <form onSubmit={handleAddPayment} className="rounded-xl p-4 bg-surface-800/80 border border-brand-500/30 mb-4 space-y-3">
+          <form onSubmit={handleAddPayment} className="rounded-lg p-4 bg-forest-soft/45 border border-[#cbd8ce] space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
               <div>
                 <label className="form-label text-xs">Date</label>
                 <input
                   type="date"
-                  className="form-input py-1.5 text-sm"
+                  className="form-input !py-1.5 text-sm"
                   value={paymentDate}
                   onChange={(e) => setPaymentDate(e.target.value)}
                   required
@@ -545,7 +547,7 @@ export default function BillDetailPage({
                   type="number"
                   step="0.01"
                   min="1"
-                  className="form-input py-1.5 text-sm"
+                  className="form-input !py-1.5 text-sm tabular-nums"
                   value={paymentAmount}
                   onChange={(e) => setPaymentAmount(e.target.value)}
                   required
@@ -554,7 +556,7 @@ export default function BillDetailPage({
               <div>
                 <label className="form-label text-xs">Method</label>
                 <select
-                  className="form-input py-1.5 text-sm"
+                  className="form-select !py-1.5 text-sm"
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
                 >
@@ -567,7 +569,7 @@ export default function BillDetailPage({
               <div>
                 <label className="form-label text-xs">Reference No</label>
                 <input
-                  className="form-input py-1.5 text-sm"
+                  className="form-input !py-1.5 text-sm"
                   placeholder="Optional"
                   value={paymentRef}
                   onChange={(e) => setPaymentRef(e.target.value)}
@@ -576,7 +578,7 @@ export default function BillDetailPage({
               <div>
                 <label className="form-label text-xs">Notes</label>
                 <input
-                  className="form-input py-1.5 text-sm"
+                  className="form-input !py-1.5 text-sm"
                   placeholder="Optional"
                   value={paymentNotes}
                   onChange={(e) => setPaymentNotes(e.target.value)}
@@ -584,10 +586,10 @@ export default function BillDetailPage({
               </div>
             </div>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowPaymentForm(false)} className="btn-secondary text-xs py-1.5">
+              <button type="button" onClick={() => setShowPaymentForm(false)} className="btn-secondary btn-sm">
                 Cancel
               </button>
-              <button type="submit" disabled={savingPayment} className="btn-primary text-xs py-1.5">
+              <button type="submit" disabled={savingPayment} className="btn-primary btn-sm">
                 {savingPayment ? "Saving..." : "Save Payment"}
               </button>
             </div>
@@ -595,7 +597,7 @@ export default function BillDetailPage({
         )}
 
         {bill.payments && bill.payments.length > 0 && (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-lg border border-line">
             <table className="data-table">
               <thead>
                 <tr>
@@ -610,21 +612,19 @@ export default function BillDetailPage({
               <tbody>
                 {bill.payments.map((p) => (
                   <tr key={p.id}>
-                    <td className="text-sm">{formatDate(p.paymentDate)}</td>
+                    <td className="text-sm tabular-nums">{formatDate(p.paymentDate)}</td>
                     <td>
-                      <span className="text-xs px-2 py-0.5 rounded bg-surface-600/50 text-surface-100">
-                        {p.paymentMethod}
-                      </span>
+                      <span className="badge badge-neutral">{p.paymentMethod}</span>
                     </td>
-                    <td className="text-xs text-surface-200">{p.referenceNumber || "—"}</td>
-                    <td className="text-xs text-surface-200">{p.notes || "—"}</td>
-                    <td className="text-right font-semibold text-emerald-400 tabular-nums">
+                    <td className="text-xs text-ink-muted">{p.referenceNumber || "—"}</td>
+                    <td className="text-xs text-ink-muted">{p.notes || "—"}</td>
+                    <td className="text-right font-semibold text-success-fg tabular-nums">
                       ₹{p.amount.toLocaleString("en-IN")}
                     </td>
                     <td>
                       <button
                         onClick={() => handleDeletePayment(p.id)}
-                        className="btn-icon !p-1 text-red-400 hover:text-red-300"
+                        className="btn-icon !p-1 text-danger-fg hover:!bg-danger-bg"
                         title="Remove payment"
                       >
                         <Trash2 size={14} />
@@ -638,8 +638,8 @@ export default function BillDetailPage({
         )}
       </div>
 
-      {/* Preview */}
-      <div className="bg-white rounded-2xl overflow-hidden shadow-xl">
+      {/* Preview (crisp white A4 printable layout preserved) */}
+      <div className="card overflow-hidden bg-white">
         <BillPreview
           companySettings={companySettings}
           billNumber={bill.billNumber}

@@ -1,10 +1,19 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx-js-style";
+import { resolveBusiness } from "@/lib/business";
+import { requirePermission } from "@/lib/rbac";
 
-// GET - export cash book data as genuine Excel .xlsx using xlsx-js-style
+// GET - export cash book data for the active business as genuine Excel .xlsx using xlsx-js-style
 export async function GET(request: NextRequest) {
+  const perm = await requirePermission("read", request);
+  if (!perm.ok) return perm.response;
   try {
+    const business = await resolveBusiness(request);
+    if (!business) {
+      return NextResponse.json({ error: "Invalid business" }, { status: 400 });
+    }
+
     const searchParams = request.nextUrl.searchParams;
     const range = searchParams.get("range") || "today";
     const date = searchParams.get("date");
@@ -50,9 +59,10 @@ export async function GET(request: NextRequest) {
         toDate = todayStr;
     }
 
-    // Fetch all days in range with their entries
+    // Fetch all days in range for the active business with their entries
     const days = await prisma.cashBookDay.findMany({
       where: {
+        businessId: business.id,
         date: {
           gte: fromDate,
           lte: toDate,
@@ -60,7 +70,7 @@ export async function GET(request: NextRequest) {
       },
       include: {
         entries: {
-          where: { deletedAt: null },
+          where: { deletedAt: null, businessId: business.id },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -222,7 +232,7 @@ export async function GET(request: NextRequest) {
     };
 
     // Row 0: Title
-    writeCell(0, 0, `${companyName} - Cash Book`, sTitle, "s");
+    writeCell(0, 0, `${companyName} - ${business.name} Cash Book`, sTitle, "s");
     for (let c = 1; c <= 6; c++) {
       writeCell(0, c, "", sTitle, "s");
     }
@@ -320,7 +330,7 @@ export async function GET(request: NextRequest) {
     // Write to Excel buffer
     const excelBuffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
 
-    const filename = `CashBook_${fromDate}_to_${toDate}.xlsx`;
+    const filename = `CashBook_${business.slug}_${fromDate}_to_${toDate}.xlsx`;
 
     return new NextResponse(excelBuffer, {
       headers: {

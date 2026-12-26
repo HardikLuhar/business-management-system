@@ -1,8 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { requirePermission } from "@/lib/rbac";
+import { requireModule } from "@/lib/modules";
 
 // GET all menu templates
 export async function GET() {
+  const perm = await requirePermission("read");
+  if (!perm.ok) return perm.response;
+  const mod = await requireModule("catering_menu");
+  if (!mod.ok) return mod.response;
   try {
     const templates = await prisma.menuTemplate.findMany({
       include: {
@@ -19,8 +25,12 @@ export async function GET() {
   }
 }
 
-// POST - create template
+// POST - create template (Admin/NormalUser)
 export async function POST(request: Request) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
+  const mod = await requireModule("catering_menu");
+  if (!mod.ok) return mod.response;
   try {
     const body = await request.json();
     const template = await prisma.menuTemplate.create({

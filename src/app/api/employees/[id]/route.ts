@@ -1,11 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { requirePermission } from "@/lib/rbac";
 
-// PUT - update an employee
+// PUT - update an employee (Admin/NormalUser)
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const employeeId = parseInt(id);
@@ -40,6 +43,7 @@ export async function PUT(
       where: { id: employeeId },
       data: {
         name: body.name !== undefined ? body.name.trim() : existing.name,
+        role: body.role !== undefined ? (typeof body.role === "string" ? body.role.trim() : "") : existing.role,
         mobile: body.mobile ?? existing.mobile,
         address: body.address ?? existing.address,
         joiningDate: body.joiningDate ?? existing.joiningDate,
@@ -58,11 +62,13 @@ export async function PUT(
   }
 }
 
-// DELETE - delete an employee
+// DELETE - delete an employee (Admin only)
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("delete:any", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const employeeId = parseInt(id);

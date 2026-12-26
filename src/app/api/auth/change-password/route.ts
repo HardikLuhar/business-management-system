@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  changeAdminPassword,
+  changeUserPassword,
   createSessionToken,
-  getCurrentSession,
+  getSessionFromRequest,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/auditLog";
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getCurrentSession();
+    const session = await getSessionFromRequest(request);
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -19,23 +19,26 @@ export async function POST(request: NextRequest) {
     const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
     const newUsername = typeof body.newUsername === "string" ? body.newUsername : undefined;
 
-    const updated = await changeAdminPassword(currentPassword, newPassword, newUsername);
-    const token = createSessionToken(
-      updated.username,
-      updated.tokenVersion,
-      updated.sessionSecret
+    const { user, sessionSecret } = await changeUserPassword(
+      session.uid,
+      currentPassword,
+      newPassword,
+      newUsername
     );
+    const token = createSessionToken(user, sessionSecret);
 
     await writeAuditLog({
-      entityType: "AdminAuth",
-      entityId: updated.id,
+      entityType: "User",
+      entityId: user.id,
       action: "UPDATE",
-      description: `Admin credentials updated (${updated.username})`,
+      description: `User credentials updated (${user.username})`,
+      userId: user.id,
+      username: user.username,
     });
 
     const response = NextResponse.json({
       success: true,
-      username: updated.username,
+      username: user.username,
     });
 
     response.cookies.set(SESSION_COOKIE_NAME, token, {

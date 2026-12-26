@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { useBusiness } from "@/components/BusinessContext";
+import { useAppConfig } from "@/components/AppConfigContext";
+import { PageHeader, Badge, Tabs, EmptyState, Skeleton } from "@/components/ui";
 import {
   CalendarDays,
   ChevronLeft,
@@ -9,22 +12,27 @@ import {
   Users,
   MapPin,
   Clock,
-  ExternalLink,
-  Loader2,
+  ArrowUpRight,
+  CalendarOff,
 } from "lucide-react";
 
-interface CalendarEvent {
-  id: number;
+interface CalendarItem {
+  id: string;
+  kind: "catering_event" | "catering_quotation" | "farmhouse_event" | "farmhouse_blocked";
+  businessId: 1 | 2;
+  businessSlug: "catering" | "farmhouse";
+  businessLabel: "Catering" | "Farmhouse";
   date: string;
-  quotationId: number;
-  quotationNumber: string;
-  clientName: string;
-  clientContact: string;
-  eventType: string;
-  venue: string;
+  startDate: string;
+  endDate: string;
+  refNumber: string;
+  title: string;
+  subtitle: string;
   status: string;
+  isTentative: boolean;
   totalGuests: number;
-  sessions: { time: string; guests: number; ratePerPerson: number }[];
+  href: string;
+  sessions?: { time: string; guests: number }[];
 }
 
 function getMonthDays(year: number, monthIndex: number) {
@@ -33,22 +41,45 @@ function getMonthDays(year: number, monthIndex: number) {
   return { firstDay, daysInMonth };
 }
 
+function getItemChipClass(item: CalendarItem): string {
+  if (item.kind === "farmhouse_blocked") {
+    return "bg-warning-bg text-warning-fg border border-warning-border";
+  }
+  if (item.businessSlug === "farmhouse") {
+    return item.isTentative
+      ? "bg-farmhouse-soft/60 text-farmhouse border border-dashed border-farmhouse/60"
+      : "bg-farmhouse-soft text-farmhouse border border-[#bddcd7]";
+  }
+  return item.isTentative
+    ? "bg-forest-soft/60 text-forest border border-dashed border-forest/60"
+    : "bg-forest-soft text-forest border border-[#cbd8ce]";
+}
+
 export default function EventCalendarPage() {
-  const now = new Date();
-  const [month, setMonth] = useState(
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
-  );
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const router = useRouter();
+  const { forceSetBusinessId } = useBusiness();
+  const { config } = useAppConfig();
+
+  const bothEnabled = config.cateringEnabled && config.farmhouseEnabled;
+
+  const [month, setMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [scope, setScope] = useState<"all" | "catering" | "farmhouse">("all");
+  const [items, setItems] = useState<CalendarItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState<string>("");
 
+  const effectiveScope = bothEnabled ? scope : config.farmhouseEnabled ? "farmhouse" : "catering";
+
   useEffect(() => {
     let active = true;
-    fetch(`/api/calendar?month=${month}`)
-      .then((res) => (res.ok ? res.json() : { events: [] }))
+    fetch(`/api/calendar?month=${month}&scope=${effectiveScope}`)
+      .then((res) => (res.ok ? res.json() : { items: [] }))
       .then((data) => {
         if (!active) return;
-        setEvents(data.events || []);
+        setItems(Array.isArray(data.items) ? data.items : []);
         setLoading(false);
       })
       .catch(() => {
@@ -57,7 +88,7 @@ export default function EventCalendarPage() {
     return () => {
       active = false;
     };
-  }, [month]);
+  }, [month, effectiveScope]);
 
   const [year, mon] = month.split("-").map(Number);
   const { firstDay, daysInMonth } = getMonthDays(year, mon - 1);
@@ -73,208 +104,331 @@ export default function EventCalendarPage() {
     setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
   };
 
-  // Group events by date
-  const eventsByDate = new Map<string, CalendarEvent[]>();
-  for (const ev of events) {
-    const list = eventsByDate.get(ev.date) || [];
-    list.push(ev);
-    eventsByDate.set(ev.date, list);
-  }
+  const itemsByDate = useMemo(() => {
+    const map = new Map<string, CalendarItem[]>();
+    for (const it of items) {
+      const list = map.get(it.date) || [];
+      list.push(it);
+      map.set(it.date, list);
+    }
+    return map;
+  }, [items]);
 
-  const totalMonthGuests = events.reduce((sum, e) => sum + e.totalGuests, 0);
-  const selectedEvents = selectedDate ? eventsByDate.get(selectedDate) || [] : [];
+  const uniqueMonthItems = useMemo(() => {
+    const seen = new Set<string>();
+    const out: CalendarItem[] = [];
+    for (const it of items) {
+      const key =
+        it.kind === "farmhouse_event" || it.kind === "farmhouse_blocked"
+          ? `${it.kind}-${it.refNumber}-${it.startDate}-${it.endDate}-${it.title}`
+          : it.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(it);
+    }
+    return out;
+  }, [items]);
+
+  const selectedItems = selectedDate ? itemsByDate.get(selectedDate) || [] : uniqueMonthItems;
+
+  const openRecord = (item: CalendarItem) => {
+    forceSetBusinessId(item.businessId);
+    router.push(item.href);
+  };
+
+  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-2 h-8 rounded-full bg-gradient-to-b from-violet-400 to-purple-600" />
-            <h1 className="text-2xl font-bold text-white">Event Calendar</h1>
-          </div>
-          <p className="text-surface-200 ml-5 text-sm">
-            Booked catering &amp; decoration dates with guest counts
-          </p>
-        </div>
+    <div className="p-5 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-5">
+      <PageHeader
+        title="Calendar"
+        description={
+          bothEnabled
+            ? "Unified schedule for Catering and Farmhouse (rejected and cancelled hidden)."
+            : config.farmhouseEnabled
+            ? "Farmhouse bookings and blocked property dates."
+            : "Catering events and pending quotations."
+        }
+        actions={
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {bothEnabled && (
+              <Tabs
+                variant="segmented"
+                active={scope}
+                onChange={(next) => {
+                  setLoading(true);
+                  setScope(next);
+                }}
+                items={[
+                  { key: "all", label: "All" },
+                  { key: "catering", label: "Catering" },
+                  { key: "farmhouse", label: "Farmhouse" },
+                ]}
+              />
+            )}
 
-        <div className="flex items-center gap-3">
-          <div className="glass-card px-4 py-2 flex items-center gap-4 text-sm" style={{ transform: "none" }}>
-            <span className="text-surface-200">
-              Events: <strong className="text-white">{events.length}</strong>
-            </span>
-            <span className="text-surface-200">
-              Total Guests: <strong className="text-brand-400">{totalMonthGuests.toLocaleString("en-IN")}</strong>
-            </span>
+            <div className="inline-flex items-center rounded-lg bg-card border border-line p-0.5">
+              <button
+                type="button"
+                onClick={() => shiftMonth(-1)}
+                className="btn-icon !p-1.5"
+                aria-label="Previous month"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="px-3 text-sm font-medium text-ink min-w-[136px] text-center tabular-nums">
+                {monthLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => shiftMonth(1)}
+                className="btn-icon !p-1.5"
+                aria-label="Next month"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-1 glass-card p-1.5" style={{ transform: "none" }}>
-            <button onClick={() => shiftMonth(-1)} className="btn-icon !p-1.5" title="Previous Month">
-              <ChevronLeft size={16} />
-            </button>
-            <span className="px-3 text-sm font-semibold text-white min-w-[140px] text-center">
-              {monthLabel}
+        }
+      />
+
+      {/* Legend */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-secondary">
+        {config.cateringEnabled && (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-forest-soft border border-[#cbd8ce]" />
+              Catering (Confirmed)
             </span>
-            <button onClick={() => shiftMonth(1)} className="btn-icon !p-1.5" title="Next Month">
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-forest-soft/60 border border-dashed border-forest/60" />
+              Catering (Tentative / Quote)
+            </span>
+          </>
+        )}
+        {config.farmhouseEnabled && (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-farmhouse-soft border border-[#bddcd7]" />
+              Farmhouse (Confirmed)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-farmhouse-soft/60 border border-dashed border-farmhouse/60" />
+              Farmhouse (Tentative)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-warning-bg border border-warning-border" />
+              Blocked Dates
+            </span>
+          </>
+        )}
       </div>
 
       {loading ? (
-        <div className="glass-card p-16 text-center">
-          <Loader2 size={28} className="animate-spin mx-auto text-brand-400 mb-2" />
-          <p className="text-surface-200 text-sm">Loading calendar...</p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 card p-5 space-y-3">
+            <Skeleton className="h-6 w-full" />
+            <Skeleton className="h-[360px] w-full" />
+          </div>
+          <div className="card p-5 space-y-3">
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
+          </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Calendar Grid */}
-          <div className="lg:col-span-2 glass-card p-4" style={{ transform: "none" }}>
-            <div className="grid grid-cols-7 gap-1 mb-2 text-center text-xs font-semibold text-surface-300 uppercase">
-              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-                <div key={d} className="py-2">{d}</div>
-              ))}
-            </div>
-            <div className="grid grid-cols-7 gap-1.5">
-              {Array.from({ length: firstDay }, (_, i) => (
-                <div key={`empty-${i}`} className="min-h-[86px] rounded-xl bg-surface-900/20" />
-              ))}
-              {Array.from({ length: daysInMonth }, (_, i) => {
-                const dayNum = i + 1;
-                const dateStr = `${month}-${String(dayNum).padStart(2, "0")}`;
-                const dayEvents = eventsByDate.get(dateStr) || [];
-                const dayGuests = dayEvents.reduce((s, e) => s + e.totalGuests, 0);
-                const isSelected = selectedDate === dateStr;
-                const isToday = dateStr === new Date().toISOString().slice(0, 10);
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          {/* Month Grid */}
+          <div className="lg:col-span-2 card overflow-hidden">
+            <div className="overflow-x-auto">
+              <div className="min-w-[540px]">
+                <div className="grid grid-cols-7 border-b border-line bg-sidebar">
+                  {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                    <div
+                      key={d}
+                      className="py-2 text-center text-xs font-medium text-ink-muted border-r last:border-r-0 border-line"
+                    >
+                      {d}
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-7">
+                  {Array.from({ length: firstDay }, (_, i) => (
+                    <div
+                      key={`empty-${i}`}
+                      className="min-h-[88px] bg-subtle/35 border-r border-b border-line"
+                    />
+                  ))}
+                  {Array.from({ length: daysInMonth }, (_, i) => {
+                    const dayNum = i + 1;
+                    const dateStr = `${month}-${String(dayNum).padStart(2, "0")}`;
+                    const dayItems = itemsByDate.get(dateStr) || [];
+                    const isSelected = selectedDate === dateStr;
+                    const isToday = dateStr === todayStr;
 
-                return (
-                  <button
-                    key={dateStr}
-                    onClick={() => setSelectedDate(dateStr)}
-                    className={`min-h-[86px] p-2 rounded-xl border text-left flex flex-col justify-between transition-all ${
-                      isSelected
-                        ? "bg-brand-500/20 border-brand-400"
-                        : dayEvents.length > 0
-                        ? "bg-surface-700/50 border-brand-500/30 hover:border-brand-400/60"
-                        : "bg-surface-800/40 border-white/5 hover:border-white/15"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      <span
-                        className={`text-xs font-bold ${
-                          isToday
-                            ? "bg-brand-500 text-white w-5 h-5 rounded-full flex items-center justify-center"
-                            : "text-surface-100"
+                    return (
+                      <button
+                        key={dateStr}
+                        type="button"
+                        onClick={() => setSelectedDate(dateStr === selectedDate ? "" : dateStr)}
+                        className={`min-h-[88px] p-1.5 border-r border-b border-line text-left flex flex-col justify-start transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-forest-soft/65 ring-1 ring-inset ring-forest"
+                            : "bg-card hover:bg-subtle/40"
                         }`}
                       >
-                        {dayNum}
-                      </span>
-                      {dayGuests > 0 && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">
-                          {dayGuests} pax
-                        </span>
-                      )}
-                    </div>
-                    <div className="space-y-0.5 mt-1 w-full">
-                      {dayEvents.slice(0, 2).map((ev) => (
-                        <div
-                          key={ev.id}
-                          className="text-[10px] truncate px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-200"
-                        >
-                          {ev.clientName}
+                        <div className="flex items-center justify-between w-full mb-1">
+                          <span
+                            className={`text-xs font-medium tabular-nums ${
+                              isToday
+                                ? "bg-forest text-white w-5 h-5 rounded-full flex items-center justify-center font-semibold"
+                                : "text-ink-secondary px-0.5"
+                            }`}
+                          >
+                            {dayNum}
+                          </span>
+                          {dayItems.length > 0 && (
+                            <span className="text-[10px] text-ink-muted tabular-nums pr-0.5">
+                              {dayItems.length}
+                            </span>
+                          )}
                         </div>
-                      ))}
-                      {dayEvents.length > 2 && (
-                        <div className="text-[10px] text-surface-300 px-1">
-                          +{dayEvents.length - 2} more
+                        <div className="space-y-0.5 w-full">
+                          {dayItems.slice(0, 3).map((it) => (
+                            <div
+                              key={it.id}
+                              className={`text-[10px] font-medium truncate px-1.5 py-0.5 rounded ${getItemChipClass(it)}`}
+                              title={`${it.businessLabel}: ${it.title} (${it.status})`}
+                            >
+                              {it.kind === "farmhouse_blocked" ? `Blocked: ${it.title}` : it.title}
+                            </div>
+                          ))}
+                          {dayItems.length > 3 && (
+                            <div className="text-[10px] text-ink-muted px-1 font-medium">
+                              +{dayItems.length - 3} more
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Selected Date / Month List */}
-          <div className="glass-card p-5 space-y-4" style={{ transform: "none" }}>
-            <div className="flex items-center gap-2 border-b border-white/5 pb-3">
-              <CalendarDays size={18} className="text-brand-400" />
-              <h2 className="text-base font-semibold text-white">
-                {selectedDate
-                  ? new Date(selectedDate + "T00:00:00").toLocaleDateString("en-IN", {
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                    })
-                  : `All Events in ${monthLabel}`}
-              </h2>
+          {/* Agenda Panel */}
+          <aside className="card overflow-hidden">
+            <div className="px-4 py-3.5 border-b border-line flex items-center justify-between gap-2 bg-sidebar/60">
+              <div className="flex items-center gap-2 min-w-0">
+                <CalendarDays size={16} className="text-forest shrink-0" />
+                <h2 className="text-sm font-semibold text-ink truncate">
+                  {selectedDate
+                    ? new Date(selectedDate + "T00:00:00").toLocaleDateString("en-IN", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      })
+                    : `${monthLabel} (${uniqueMonthItems.length})`}
+                </h2>
+              </div>
+              {selectedDate && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate("")}
+                  className="text-xs font-medium text-forest hover:underline shrink-0 cursor-pointer"
+                >
+                  Show all
+                </button>
+              )}
             </div>
 
-            {selectedDate && selectedEvents.length === 0 ? (
-              <div className="text-center py-8 text-surface-300 text-sm">
-                <p className="mb-3">No events booked on this date.</p>
-                <Link href="/quotations/new" className="btn-primary text-xs inline-flex">
-                  Book New Event
-                </Link>
-              </div>
+            {selectedItems.length === 0 ? (
+              <EmptyState
+                title="No bookings found"
+                description={
+                  selectedDate
+                    ? "No events or blocked dates on this day."
+                    : `No bookings recorded in ${monthLabel}.`
+                }
+                className="py-10"
+              />
             ) : (
-              <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
-                {(selectedDate ? selectedEvents : events).map((ev) => (
-                  <Link
-                    key={ev.id}
-                    href={`/quotations/${ev.quotationId}`}
-                    className="block rounded-xl p-4 bg-surface-800/60 border border-white/5 hover:border-brand-500/40 transition-all"
+              <div className="divide-y divide-line max-h-[540px] overflow-y-auto">
+                {selectedItems.map((it) => (
+                  <button
+                    key={it.id}
+                    type="button"
+                    onClick={() => openRecord(it)}
+                    className="w-full text-left px-4 py-3.5 hover:bg-subtle/45 transition-colors group cursor-pointer"
                   >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-mono text-xs text-brand-400 font-semibold flex items-center gap-1">
-                        {ev.quotationNumber}
-                        <ExternalLink size={11} />
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-surface-600 text-surface-100">
-                        {ev.status}
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <Badge
+                        variant={
+                          it.kind === "farmhouse_blocked"
+                            ? "warning"
+                            : it.businessSlug === "farmhouse"
+                            ? "farmhouse"
+                            : "catering"
+                        }
+                      >
+                        {it.businessLabel}
+                      </Badge>
+                      <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted group-hover:text-forest transition-colors">
+                        {it.status}
+                        <ArrowUpRight size={12} />
                       </span>
                     </div>
-                    <h3 className="text-sm font-semibold text-white">{ev.clientName}</h3>
-                    {!selectedDate && (
-                      <p className="text-xs text-surface-200 mt-0.5">
-                        {new Date(ev.date + "T00:00:00").toLocaleDateString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                        })}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-surface-200">
-                      <span className="flex items-center gap-1 text-emerald-400 font-medium">
-                        <Users size={12} /> {ev.totalGuests} guests
-                      </span>
-                      {ev.venue && (
-                        <span className="flex items-center gap-1 truncate max-w-[160px]">
-                          <MapPin size={12} /> {ev.venue}
-                        </span>
+
+                    <div className="flex items-center gap-1.5">
+                      {it.kind === "farmhouse_blocked" && (
+                        <CalendarOff size={13} className="text-warning-fg shrink-0" />
                       )}
+                      <h3 className="text-sm font-semibold text-ink truncate">{it.title}</h3>
                     </div>
-                    {ev.sessions.length > 0 && (
+
+                    <div className="text-xs text-ink-muted mt-0.5 flex items-center gap-2 flex-wrap tabular-nums">
+                      <span className="font-mono text-[11px]">{it.refNumber}</span>
+                      <span>
+                        {it.startDate === it.endDate
+                          ? it.startDate
+                          : `${it.startDate} → ${it.endDate}`}
+                      </span>
+                    </div>
+
+                    {(it.subtitle || it.totalGuests > 0) && (
+                      <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-ink-secondary">
+                        {it.subtitle && (
+                          <span className="inline-flex items-center gap-1 truncate max-w-[200px]">
+                            <MapPin size={11} className="shrink-0" /> {it.subtitle}
+                          </span>
+                        )}
+                        {it.totalGuests > 0 && (
+                          <span className="inline-flex items-center gap-1 font-medium text-forest tabular-nums">
+                            <Users size={11} /> {it.totalGuests}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {it.sessions && it.sessions.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 mt-2">
-                        {ev.sessions.map((s, idx) => (
+                        {it.sessions.map((s, idx) => (
                           <span
                             key={idx}
-                            className="text-[10px] px-2 py-0.5 rounded bg-surface-700 text-surface-200 flex items-center gap-1"
+                            className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-subtle border border-line text-ink-secondary tabular-nums"
                           >
                             <Clock size={10} /> {s.time} ({s.guests})
                           </span>
                         ))}
                       </div>
                     )}
-                  </Link>
+                  </button>
                 ))}
-                {!selectedDate && events.length === 0 && (
-                  <p className="text-center py-8 text-surface-300 text-sm">
-                    No events booked for {monthLabel}.
-                  </p>
-                )}
               </div>
             )}
-          </div>
+          </aside>
         </div>
       )}
     </div>

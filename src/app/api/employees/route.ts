@@ -1,8 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { requirePermission } from "@/lib/rbac";
+import { requireModule } from "@/lib/modules";
 
 // GET - fetch all employees with optional search and status filter
 export async function GET(request: NextRequest) {
+  const perm = await requirePermission("read", request);
+  if (!perm.ok) return perm.response;
+  const mod = await requireModule("employees");
+  if (!mod.ok) return mod.response;
   try {
     const searchParams = request.nextUrl.searchParams;
     const search = searchParams.get("search");
@@ -33,8 +39,12 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST - create a new employee
+// POST - create a new employee (Admin/NormalUser)
 export async function POST(request: NextRequest) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
+  const mod = await requireModule("employees");
+  if (!mod.ok) return mod.response;
   try {
     const body = await request.json();
 
@@ -55,6 +65,7 @@ export async function POST(request: NextRequest) {
     const employee = await prisma.employee.create({
       data: {
         name: body.name.trim(),
+        role: typeof body.role === "string" ? body.role.trim() : "",
         mobile: body.mobile || "",
         address: body.address || "",
         joiningDate: body.joiningDate || "",

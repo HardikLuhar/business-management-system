@@ -11,9 +11,17 @@ export async function GET() {
       configured,
       authenticated: Boolean(session),
       username: session?.sub ?? null,
+      user: session
+        ? {
+            id: session.uid,
+            username: session.sub,
+            displayName: session.displayName,
+            role: session.role,
+          }
+        : null,
     });
   } catch (error) {
     console.error("[Auth/Status] Error:", error);
-    return NextResponse.json({ configured: false, authenticated: false }, { status: 500 });
+    return NextResponse.json({ configured: false, authenticated: false, user: null }, { status: 500 });
   }
 }

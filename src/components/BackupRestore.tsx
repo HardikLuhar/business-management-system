@@ -124,19 +124,19 @@ function CloudStatusBadge({ status }: { status: string }) {
     case "Pending":
       return (
         <div className="flex items-center gap-1.5">
-          <CloudUpload size={14} className="text-amber-400" />
-          <span className="text-amber-400 text-xs">Pending</span>
+          <CloudUpload size={14} className="text-warning-fg" />
+          <span className="text-warning-fg text-xs">Pending</span>
         </div>
       );
     case "Failed":
       return (
         <div className="flex items-center gap-1.5">
-          <CloudOff size={14} className="text-red-400" />
-          <span className="text-red-400 text-xs">Failed</span>
+          <CloudOff size={14} className="text-danger-fg" />
+          <span className="text-danger-fg text-xs">Failed</span>
         </div>
       );
     default:
-      return <span className="text-surface-300 text-xs">Local</span>;
+      return <span className="text-ink-muted text-xs">Local</span>;
   }
 }
 
@@ -400,8 +400,8 @@ export default function BackupRestore() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 size={24} className="animate-spin text-surface-200" />
-        <span className="ml-3 text-surface-200">Loading backup data...</span>
+        <Loader2 size={24} className="animate-spin text-ink-secondary" />
+        <span className="ml-3 text-ink-secondary">Loading backup data...</span>
       </div>
     );
   }
@@ -415,16 +415,16 @@ export default function BackupRestore() {
       {/* ─── Backup Status Card ─────────────────────────────────────────── */}
       <div className="glass-card p-6">
         <div className="flex items-center gap-2 mb-5">
-          <Shield size={18} className="text-brand-400" />
-          <h2 className="text-base font-semibold text-white">Backup Status</h2>
+          <Shield size={18} className="text-forest" />
+          <h2 className="text-base font-semibold text-ink">Backup Status</h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           {/* Local Backup */}
           <div className="rounded-xl p-4" style={{ background: "rgba(17,17,24,0.6)", border: "1px solid rgba(82,82,107,0.2)" }}>
             <div className="flex items-center gap-1.5 mb-2">
-              <HardDrive size={12} className="text-surface-200" />
-              <span className="text-xs text-surface-200 uppercase tracking-wider">Local Backup</span>
+              <HardDrive size={12} className="text-ink-secondary" />
+              <span className="text-xs text-ink-secondary uppercase tracking-wider">Local Backup</span>
             </div>
             {lastSuccessful ? (
               <>
@@ -432,27 +432,27 @@ export default function BackupRestore() {
                   <CheckCircle2 size={14} className="text-green-400" />
                   <span className="text-green-400 font-semibold text-sm">Success</span>
                 </div>
-                <div className="text-surface-100 text-xs">
+                <div className="text-ink text-xs">
                   {formatDate(lastSuccessful.backupDate)} · {formatTime(lastSuccessful.backupDate)}
                 </div>
               </>
             ) : (
-              <div className="text-surface-200 text-sm">No backups yet</div>
+              <div className="text-ink-secondary text-sm">No backups yet</div>
             )}
           </div>
 
           {/* Cloud Backup */}
           <div className="rounded-xl p-4" style={{ background: "rgba(17,17,24,0.6)", border: "1px solid rgba(82,82,107,0.2)" }}>
             <div className="flex items-center gap-1.5 mb-2">
-              <Cloud size={12} className="text-surface-200" />
-              <span className="text-xs text-surface-200 uppercase tracking-wider">Cloud Backup</span>
+              <Cloud size={12} className="text-ink-secondary" />
+              <span className="text-xs text-ink-secondary uppercase tracking-wider">Cloud Backup</span>
             </div>
             {!data?.settings.cloudEnabled ? (
-              <div className="text-surface-300 text-sm">Not enabled</div>
+              <div className="text-ink-muted text-sm">Not enabled</div>
             ) : !data?.settings.googleConnected ? (
               <div className="flex items-center gap-1.5">
-                <CloudOff size={14} className="text-surface-300" />
-                <span className="text-surface-300 text-sm">Not connected</span>
+                <CloudOff size={14} className="text-ink-muted" />
+                <span className="text-ink-muted text-sm">Not connected</span>
               </div>
             ) : lastCloudUploaded ? (
               <>
@@ -460,25 +460,25 @@ export default function BackupRestore() {
                   <CheckCircle2 size={14} className="text-sky-400" />
                   <span className="text-sky-400 font-semibold text-sm">Uploaded</span>
                 </div>
-                <div className="text-surface-100 text-xs">
+                <div className="text-ink text-xs">
                   {formatDate(lastCloudUploaded.backupDate)} · {formatTime(lastCloudUploaded.backupDate)}
                 </div>
               </>
             ) : pendingCount > 0 ? (
               <div className="flex items-center gap-1.5">
-                <CloudUpload size={14} className="text-amber-400" />
-                <span className="text-amber-400 font-semibold text-sm">
+                <CloudUpload size={14} className="text-warning-fg" />
+                <span className="text-warning-fg font-semibold text-sm">
                   {pendingCount} Pending
                 </span>
               </div>
             ) : (
-              <div className="text-surface-300 text-sm">No cloud backups</div>
+              <div className="text-ink-muted text-sm">No cloud backups</div>
             )}
           </div>
 
           {/* Status */}
           <div className="rounded-xl p-4" style={{ background: "rgba(17,17,24,0.6)", border: "1px solid rgba(82,82,107,0.2)" }}>
-            <div className="text-xs text-surface-200 uppercase tracking-wider mb-2">Status</div>
+            <div className="text-xs text-ink-secondary uppercase tracking-wider mb-2">Status</div>
             {lastSuccessful ? (
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={16} className="text-green-400" />
@@ -486,12 +486,12 @@ export default function BackupRestore() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <AlertTriangle size={16} className="text-amber-400" />
-                <span className="text-amber-400 font-semibold text-sm">No backup</span>
+                <AlertTriangle size={16} className="text-warning-fg" />
+                <span className="text-warning-fg font-semibold text-sm">No backup</span>
               </div>
             )}
             {lastSuccessful && (
-              <div className="text-surface-200 text-xs mt-1">
+              <div className="text-ink-secondary text-xs mt-1">
                 {formatSize(lastSuccessful.sizeBytes)} · {timeAgo(lastSuccessful.backupDate)}
               </div>
             )}
@@ -499,18 +499,18 @@ export default function BackupRestore() {
 
           {/* Next Backup */}
           <div className="rounded-xl p-4" style={{ background: "rgba(17,17,24,0.6)", border: "1px solid rgba(82,82,107,0.2)" }}>
-            <div className="text-xs text-surface-200 uppercase tracking-wider mb-2">Next Backup</div>
+            <div className="text-xs text-ink-secondary uppercase tracking-wider mb-2">Next Backup</div>
             {data?.nextBackup ? (
               <>
-                <div className="text-white font-semibold text-sm">
+                <div className="text-ink font-semibold text-sm">
                   {formatDate(data.nextBackup)}
                 </div>
-                <div className="text-surface-100 text-xs mt-0.5">
+                <div className="text-ink text-xs mt-0.5">
                   {formatTime(data.nextBackup)} · {data.settings.backupFrequency}
                 </div>
               </>
             ) : (
-              <div className="text-surface-200 text-sm">Manual only</div>
+              <div className="text-ink-secondary text-sm">Manual only</div>
             )}
           </div>
         </div>
@@ -568,8 +568,8 @@ export default function BackupRestore() {
       {showSettings && (
         <div className="glass-card p-6 animate-slide-up">
           <div className="flex items-center gap-2 mb-5">
-            <Settings2 size={18} className="text-brand-400" />
-            <h2 className="text-base font-semibold text-white">Backup Settings</h2>
+            <Settings2 size={18} className="text-forest" />
+            <h2 className="text-base font-semibold text-ink">Backup Settings</h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -610,7 +610,7 @@ export default function BackupRestore() {
                 min={1}
                 max={365}
               />
-              <p className="text-surface-300 text-xs mt-1">Last N daily backups to keep</p>
+              <p className="text-ink-muted text-xs mt-1">Last N daily backups to keep</p>
             </div>
 
             {/* Retain Monthly */}
@@ -624,15 +624,15 @@ export default function BackupRestore() {
                 min={1}
                 max={120}
               />
-              <p className="text-surface-300 text-xs mt-1">Oldest monthly backups to keep</p>
+              <p className="text-ink-muted text-xs mt-1">Oldest monthly backups to keep</p>
             </div>
           </div>
 
           {/* ─── Google Drive Cloud Backup Section ──────────────────────── */}
           <div className="mt-6 pt-5" style={{ borderTop: "1px solid rgba(82,82,107,0.2)" }}>
             <div className="flex items-center gap-3 mb-4">
-              <Cloud size={18} className="text-brand-400" />
-              <h3 className="text-sm font-semibold text-white">Google Drive Cloud Backup</h3>
+              <Cloud size={18} className="text-forest" />
+              <h3 className="text-sm font-semibold text-ink">Google Drive Cloud Backup</h3>
             </div>
 
             {/* Cloud Enable Toggle */}
@@ -652,7 +652,7 @@ export default function BackupRestore() {
                   style={{ left: cloudEnabled ? "calc(100% - 18px)" : "2px" }}
                 />
               </div>
-              <span className="text-sm text-surface-100 group-hover:text-white transition-colors">
+              <span className="text-sm text-ink group-hover:text-ink transition-colors">
                 Enable Cloud Backup (Google Drive)
               </span>
             </label>
@@ -661,7 +661,7 @@ export default function BackupRestore() {
               <div className="rounded-xl p-5" style={{ background: "rgba(17,17,24,0.4)", border: "1px solid rgba(82,82,107,0.15)" }}>
                 {!data?.settings.isGoogleConfigured ? (
                   /* Not configured in .env */
-                  <div className="flex items-center gap-2 text-amber-400 text-xs">
+                  <div className="flex items-center gap-2 text-warning-fg text-xs">
                     <AlertTriangle size={14} />
                     <span>
                       Google OAuth credentials not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env file.
@@ -679,16 +679,16 @@ export default function BackupRestore() {
                     {/* Info Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="flex items-center gap-2 text-sm">
-                        <Mail size={14} className="text-surface-200" />
-                        <span className="text-surface-200">Account:</span>
-                        <span className="text-white font-medium">
+                        <Mail size={14} className="text-ink-secondary" />
+                        <span className="text-ink-secondary">Account:</span>
+                        <span className="text-ink font-medium">
                           {data.settings.connectedEmail || "Unknown"}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 text-sm">
-                        <FolderOpen size={14} className="text-surface-200" />
-                        <span className="text-surface-200">Folder:</span>
-                        <span className="text-white font-medium">CatNess</span>
+                        <FolderOpen size={14} className="text-ink-secondary" />
+                        <span className="text-ink-secondary">Folder:</span>
+                        <span className="text-ink font-medium">CatNess</span>
                       </div>
                     </div>
 
@@ -735,7 +735,7 @@ export default function BackupRestore() {
                 ) : (
                   /* Not connected — show connect button */
                   <div className="space-y-3">
-                    <div className="flex items-center gap-2 text-surface-200 text-sm">
+                    <div className="flex items-center gap-2 text-ink-secondary text-sm">
                       <CloudOff size={14} />
                       <span>Google Drive is not connected.</span>
                     </div>
@@ -756,7 +756,7 @@ export default function BackupRestore() {
                         </>
                       )}
                     </button>
-                    <p className="text-surface-300 text-xs">
+                    <p className="text-ink-muted text-xs">
                       You will be redirected to Google to sign in and grant permission.
                       You only need to do this once.
                     </p>
@@ -793,10 +793,10 @@ export default function BackupRestore() {
       <div className="glass-card p-6">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
-            <Clock size={18} className="text-brand-400" />
-            <h2 className="text-base font-semibold text-white">Backup History</h2>
+            <Clock size={18} className="text-forest" />
+            <h2 className="text-base font-semibold text-ink">Backup History</h2>
             {data?.history && (
-              <span className="text-xs text-surface-200 ml-1">
+              <span className="text-xs text-ink-secondary ml-1">
                 ({data.history.length})
               </span>
             )}
@@ -812,9 +812,9 @@ export default function BackupRestore() {
 
         {!data?.history || data.history.length === 0 ? (
           <div className="empty-state">
-            <HardDrive size={40} className="mx-auto mb-3 text-surface-300" />
-            <p className="text-surface-200 text-sm">No backups yet</p>
-            <p className="text-surface-300 text-xs mt-1">
+            <HardDrive size={40} className="mx-auto mb-3 text-ink-muted" />
+            <p className="text-ink-secondary text-sm">No backups yet</p>
+            <p className="text-ink-muted text-xs mt-1">
               Click &quot;Create Backup&quot; to create your first backup
             </p>
           </div>
@@ -836,7 +836,7 @@ export default function BackupRestore() {
                   <tr key={backup.id}>
                     <td>
                       <div className="font-medium text-sm">{formatDate(backup.backupDate)}</div>
-                      <div className="text-xs text-surface-200">{formatTime(backup.backupDate)}</div>
+                      <div className="text-xs text-ink-secondary">{formatTime(backup.backupDate)}</div>
                     </td>
                     <td>
                       <span className="text-sm">{formatSize(backup.sizeBytes)}</span>
@@ -869,8 +869,8 @@ export default function BackupRestore() {
                         </div>
                       ) : (
                         <div className="flex items-center gap-1.5" title={backup.errorMessage || ""}>
-                          <XCircle size={14} className="text-red-400" />
-                          <span className="text-red-400 text-sm">Failed</span>
+                          <XCircle size={14} className="text-danger-fg" />
+                          <span className="text-danger-fg text-sm">Failed</span>
                         </div>
                       )}
                     </td>
@@ -926,45 +926,45 @@ export default function BackupRestore() {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "rgba(234,179,8,0.15)" }}>
-                <AlertTriangle size={20} className="text-amber-400" />
+                <AlertTriangle size={20} className="text-warning-fg" />
               </div>
               <div>
-                <h3 className="text-white font-semibold">Confirm Restore</h3>
-                <p className="text-surface-200 text-xs">This action will overwrite your current data</p>
+                <h3 className="text-ink font-semibold">Confirm Restore</h3>
+                <p className="text-ink-secondary text-xs">This action will overwrite your current data</p>
               </div>
             </div>
 
             <div className="rounded-xl p-4 mb-4" style={{ background: "rgba(17,17,24,0.6)", border: "1px solid rgba(82,82,107,0.2)" }}>
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-surface-200">Backup:</span>
-                  <span className="text-white font-medium">{confirmRestore.filename}</span>
+                  <span className="text-ink-secondary">Backup:</span>
+                  <span className="text-ink font-medium">{confirmRestore.filename}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-surface-200">Date:</span>
-                  <span className="text-white">
+                  <span className="text-ink-secondary">Date:</span>
+                  <span className="text-ink">
                     {formatDate(confirmRestore.backupDate)} {formatTime(confirmRestore.backupDate)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-surface-200">Size:</span>
-                  <span className="text-white">{formatSize(confirmRestore.sizeBytes)}</span>
+                  <span className="text-ink-secondary">Size:</span>
+                  <span className="text-ink">{formatSize(confirmRestore.sizeBytes)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-surface-200">Source:</span>
-                  <span className="text-white">
+                  <span className="text-ink-secondary">Source:</span>
+                  <span className="text-ink">
                     {confirmRestore.cloudFileId ? "Cloud + Local" : "Local"}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-surface-200">Version:</span>
-                  <span className="text-white">{confirmRestore.softwareVersion}</span>
+                  <span className="text-ink-secondary">Version:</span>
+                  <span className="text-ink">{confirmRestore.softwareVersion}</span>
                 </div>
               </div>
             </div>
 
             <div className="rounded-xl p-3 mb-5" style={{ background: "rgba(220,38,38,0.1)", border: "1px solid rgba(220,38,38,0.2)" }}>
-              <p className="text-red-300 text-xs">
+              <p className="text-danger-fg text-xs">
                 <strong>Warning:</strong> This will replace the current database and all uploaded files
                 with the data from this backup. A safety backup of your current data will be created first.
                 The application will need to be restarted after restore.

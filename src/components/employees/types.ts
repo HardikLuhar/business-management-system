@@ -1,6 +1,7 @@
 export interface Employee {
   id: number;
   name: string;
+  role: string;
   mobile: string;
   address: string;
   joiningDate: string;
@@ -13,6 +14,7 @@ export interface Employee {
 export interface AttendanceRow {
   employeeId: number;
   employeeName: string;
+  employeeRole?: string;
   monthlySalary: number;
   attendanceId: number | null;
   absentDays: number[];
@@ -32,9 +34,13 @@ export interface SalaryAdvance {
 export interface SalaryRow {
   employeeId: number;
   employeeName: string;
+  employeeRole?: string;
   monthlySalary: number;
   presentDays: number;
   absentDays: number;
+  halfDays: number;
+  leaveDays: number;
+  paidDays: number;
   perDaySalary: number;
   attendanceSalary: number;
   totalUpad: number;

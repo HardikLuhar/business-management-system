@@ -195,29 +195,37 @@ export function QuotationPreview(props: QuotationPreviewProps) {
                   if (!grouped[item.categoryName]) grouped[item.categoryName] = [];
                   grouped[item.categoryName].push(item);
                 });
-                return Object.entries(grouped).map(([category, items]) => (
-                  <div key={category} className="mb-3">
-                    <h4 className="text-base font-bold uppercase tracking-wider mb-1.5 pdf-avoid-break pdf-keep-with-next" style={{ color: '#e11d48' }}>{category}</h4>
-                    <div className="space-y-1">
-                      {Array.from({ length: Math.ceil(items.length / 2) }, (_, rowIdx) => {
-                        const pair = items.slice(rowIdx * 2, rowIdx * 2 + 2);
+                return Object.entries(grouped).map(([category, items]) => {
+                  const rows = Array.from({ length: Math.ceil(items.length / 2) }, (_, rowIdx) =>
+                    items.slice(rowIdx * 2, rowIdx * 2 + 2)
+                  );
+                  const renderPair = (pair: SelectedItem[], rowIdx: number) => (
+                    <div key={rowIdx} className="grid grid-cols-2 gap-x-8 pdf-avoid-break">
+                      {pair.map((item, offset) => {
+                        const itemIndex = rowIdx * 2 + offset;
                         return (
-                          <div key={rowIdx} className="grid grid-cols-2 gap-x-8 pdf-avoid-break">
-                            {pair.map((item, offset) => {
-                              const itemIndex = rowIdx * 2 + offset;
-                              return (
-                                <div key={`${item.foodItemId}-${itemIndex}`} className="flex items-start gap-2 text-lg">
-                                  <span className="text-base mt-0.5" style={{ color: '#9ca3af' }}>{itemIndex + 1}.</span>
-                                  <span style={{ color: '#1f2937' }}>{item.gujaratiName}</span>
-                                </div>
-                              );
-                            })}
+                          <div key={`${item.foodItemId}-${itemIndex}`} className="flex items-start gap-2 text-lg">
+                            <span className="text-base mt-0.5" style={{ color: '#9ca3af' }}>{itemIndex + 1}.</span>
+                            <span style={{ color: '#1f2937' }}>{item.gujaratiName}</span>
                           </div>
                         );
                       })}
                     </div>
-                  </div>
-                ));
+                  );
+                  return (
+                    <div key={category} className="mb-3">
+                      <div className="pdf-avoid-break">
+                        <h4 className="text-base font-bold uppercase tracking-wider mb-1.5 pdf-keep-with-next" style={{ color: '#e11d48' }}>{category}</h4>
+                        {rows[0] && renderPair(rows[0], 0)}
+                      </div>
+                      {rows.length > 1 && (
+                        <div className="space-y-1 mt-1">
+                          {rows.slice(1).map((pair, idx) => renderPair(pair, idx + 1))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                });
               })()}
             </div>
           )}
@@ -227,7 +235,9 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       {/* Decoration Items Table (Always shown regardless of showPricingTotal toggle) */}
       {parsedDecorationItems.length > 0 && (
         <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
-          <h3 className="text-base font-bold uppercase tracking-wider mb-3 pdf-avoid-break pdf-keep-with-next" style={{ color: '#1f2937' }}>Decoration / Arrangement</h3>
+          <div className="pdf-avoid-break">
+            <h3 className="text-base font-bold uppercase tracking-wider mb-3 pdf-keep-with-next" style={{ color: '#1f2937' }}>Decoration / Arrangement</h3>
+          </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '15px' }}>
             <thead>
               <tr className="pdf-avoid-break" style={{ borderBottom: '2px solid #e5e7eb' }}>
@@ -305,32 +315,52 @@ export function QuotationPreview(props: QuotationPreviewProps) {
       )}
 
       {/* Extra Notes */}
-      {extraNotes && (
-        <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
-          <h3 className="text-base font-bold uppercase tracking-wider mb-2 pdf-avoid-break pdf-keep-with-next" style={{ color: '#1f2937' }}>Notes</h3>
-          <div className="space-y-1">
-            {extraNotes.split(/\r?\n/).map((line, i) => (
-              <p key={i} className="text-base leading-relaxed pdf-avoid-break" style={{ color: '#4b5563' }}>
-                {line || "\u00A0"}
+      {extraNotes && (() => {
+        const lines = extraNotes.split(/\r?\n/);
+        return (
+          <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
+            <div className="pdf-avoid-break">
+              <h3 className="text-base font-bold uppercase tracking-wider mb-2 pdf-keep-with-next" style={{ color: '#1f2937' }}>Notes</h3>
+              <p className="text-base leading-relaxed" style={{ color: '#4b5563' }}>
+                {lines[0] || "\u00A0"}
               </p>
-            ))}
+            </div>
+            {lines.length > 1 && (
+              <div className="space-y-1 mt-1">
+                {lines.slice(1).map((line, i) => (
+                  <p key={i} className="text-base leading-relaxed pdf-avoid-break" style={{ color: '#4b5563' }}>
+                    {line || "\u00A0"}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Terms */}
-      {terms && (
-        <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
-          <h3 className="text-base font-bold uppercase tracking-wider mb-2 pdf-avoid-break pdf-keep-with-next" style={{ color: '#1f2937' }}>Terms & Conditions</h3>
-          <div className="space-y-1">
-            {terms.split(/\r?\n/).map((line, i) => (
-              <p key={i} className="text-sm leading-relaxed pdf-avoid-break" style={{ color: '#6b7280' }}>
-                {line || "\u00A0"}
+      {terms && (() => {
+        const lines = terms.split(/\r?\n/);
+        return (
+          <div className="px-8 py-4 border-b" style={{ borderColor: '#f3f4f6' }}>
+            <div className="pdf-avoid-break">
+              <h3 className="text-base font-bold uppercase tracking-wider mb-2 pdf-keep-with-next" style={{ color: '#1f2937' }}>Terms & Conditions</h3>
+              <p className="text-sm leading-relaxed" style={{ color: '#6b7280' }}>
+                {lines[0] || "\u00A0"}
               </p>
-            ))}
+            </div>
+            {lines.length > 1 && (
+              <div className="space-y-1 mt-1">
+                {lines.slice(1).map((line, i) => (
+                  <p key={i} className="text-sm leading-relaxed pdf-avoid-break" style={{ color: '#6b7280' }}>
+                    {line || "\u00A0"}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Footer */}
       {companySettings.footerText && (

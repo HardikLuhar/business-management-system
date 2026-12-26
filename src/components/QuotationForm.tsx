@@ -29,6 +29,12 @@ import { useToast } from "@/components/Toast";
 import { useRouter } from "next/navigation";
 import { QuotationPreview } from "@/components/QuotationPreview";
 import { downloadElementAsPdf, printElementById } from "@/lib/printAndPdf";
+import { useBusiness } from "@/components/BusinessContext";
+import { useUnsavedChanges } from "@/components/UnsavedChangesContext";
+import {
+  CustomerConflictModal,
+  type CustomerConflictState,
+} from "@/components/CustomerConflictModal";
 
 interface SubCategory {
   id: number;
@@ -116,6 +122,8 @@ const SESSION_PRESETS = ["Morning", "Lunch", "Evening", "Dinner"];
 export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { activeBusinessId, activeBusiness } = useBusiness();
+  const { setDirty } = useUnsavedChanges();
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(mode === "edit");
@@ -131,14 +139,24 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
   const currentStepIndex = activeSteps.findIndex((s) => s.id === effectiveStep);
 
   // Step 1: Client
+  const [selectedClientId, setSelectedClientId] = useState<number | null>(null);
   const [clientName, setClientName] = useState("");
   const [clientContact, setClientContact] = useState("");
   const [clientSuggestions, setClientSuggestions] = useState<Client[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [clientConflict, setClientConflict] = useState<CustomerConflictState | null>(null);
   const [venue, setVenue] = useState("");
   const [eventAddress, setEventAddress] = useState("");
   const [eventType, setEventType] = useState("");
   const [specialNotes, setSpecialNotes] = useState("");
+
+  useEffect(() => {
+    const isDirty = Boolean(
+      clientName.trim() || clientContact.trim() || venue.trim() || eventAddress.trim()
+    );
+    setDirty("quotation-form", !loading && isDirty);
+    return () => setDirty("quotation-form", false);
+  }, [loading, clientName, clientContact, venue, eventAddress, setDirty]);
 
   // Step 2: Event days with sessions
   const [days, setDays] = useState<DayData[]>([{ date: "", sessions: [] }]);
@@ -206,7 +224,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
         } else if (quotation) {
           const q = quotation as {
             quotationNumber: string;
-            client?: { name: string; contact: string };
+            clientId?: number;
+            client?: { id: number; name: string; contact: string; address?: string };
             venue?: string;
             eventAddress?: string;
             eventType?: string;
@@ -244,6 +263,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
             }[];
           };
           setQuotationNumber(q.quotationNumber || "");
+          setSelectedClientId(q.client?.id ?? q.clientId ?? null);
           setClientName(q.client?.name || "");
           setClientContact(q.client?.contact || "");
           setVenue(q.venue || "");
@@ -339,6 +359,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
   }, [clientName, searchClients]);
 
   const selectClient = (client: Client) => {
+    setSelectedClientId(client.id);
     setClientName(client.name);
     setClientContact(client.contact);
     setEventAddress(client.address);
@@ -571,7 +592,9 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
     });
   });
 
-  const saveQuotation = async () => {
+  const saveQuotation = async (
+    clientResolution?: "use_existing" | "update_name" | "create_new"
+  ) => {
     if (!clientName.trim()) {
       showToast("Client name is required", "error");
       setStep(1);
@@ -588,9 +611,13 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
     setSaving(true);
     try {
       const payload = {
+        businessId: activeBusinessId,
+        quotationNumber: quotationNumber.trim(),
+        clientId: selectedClientId,
         clientName,
         clientContact,
         clientAddress: eventAddress,
+        clientResolution,
         venue,
         eventAddress,
         eventType,
@@ -646,10 +673,22 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
       });
 
       if (res.ok) {
+        setDirty("quotation-form", false);
+        setClientConflict(null);
         showToast(mode === "edit" ? "Quotation updated successfully!" : "Quotation created successfully!");
         router.push(mode === "edit" && quotationId ? `/quotations/${quotationId}` : "/quotations");
       } else {
-        showToast("Failed to save quotation", "error");
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && data.code === "PHONE_NAME_CONFLICT") {
+          setClientConflict({
+            message: data.error,
+            existingClient: data.existingClient,
+            incoming: data.incoming,
+          });
+          setSaving(false);
+          return;
+        }
+        showToast(data.error || "Failed to save quotation", "error");
       }
     } catch {
       showToast("Failed to save quotation", "error");
@@ -671,7 +710,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
     try {
       const filename = `${quotationNumber || `Quotation_${clientName.replace(/\s+/g, "_")}`}.pdf`;
       await downloadElementAsPdf("quotation-preview", filename, 0.4);
-      showToast("PDF downloaded!");
+      showToast("Choose Save as PDF in the print dialog");
     } catch (e) {
       console.error(e);
       showToast("Failed to generate PDF", "error");
@@ -848,7 +887,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
   if (loading) {
     return (
       <div className="p-8 flex items-center justify-center h-full">
-        <div className="text-surface-200">Loading quotation...</div>
+        <div className="text-ink-secondary">Loading quotation...</div>
       </div>
     );
   }
@@ -856,7 +895,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
   return (
     <div className="h-full flex flex-col">
       {/* Step Indicator */}
-      <div className="border-b border-white/5 bg-surface-800/50 px-8 py-4">
+      <div className="border-b border-line bg-sidebar px-8 py-4">
         <div className="flex items-center justify-between max-w-5xl mx-auto">
           {activeSteps.map((s, i) => {
             const isActive = effectiveStep === s.id;
@@ -867,19 +906,19 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                 onClick={() => setStep(s.id)}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all ${
                   isActive
-                    ? "bg-brand-500/15 text-brand-400 border border-brand-500/30"
+                    ? "bg-forest-soft text-forest border border-[#cbd8ce]"
                     : isDone
                     ? "text-green-400"
-                    : "text-surface-300 hover:text-surface-100"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 <div
                   className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold ${
                     isActive
-                      ? "bg-brand-500 text-white"
+                      ? "bg-forest text-white"
                       : isDone
                       ? "bg-green-500/20 text-green-400"
-                      : "bg-surface-600 text-surface-300"
+                      : "bg-subtle text-ink-muted"
                   }`}
                 >
                   {isDone ? "✓" : i + 1}
@@ -900,14 +939,24 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
           {effectiveStep === 1 && (
             <div className="animate-slide-up space-y-6">
               <div className="flex items-center gap-3 mb-6">
-                <User size={22} className="text-brand-400" />
-                <h2 className="text-xl font-bold text-white">
+                <User size={22} className="text-forest" />
+                <h2 className="text-xl font-bold text-ink">
                   {mode === "edit" ? `Edit Quotation #${quotationNumber}` : "Client Details"}
                 </h2>
               </div>
 
               <div className="glass-card p-6 space-y-5">
-                <div className="border-b border-white/5 pb-5">
+                <div className="border-b border-line pb-5">
+                  <label className="form-label">Quotation Number</label>
+                  <input
+                    value={quotationNumber}
+                    onChange={(e) => setQuotationNumber(e.target.value)}
+                    className="form-input max-w-sm"
+                    placeholder="Enter quotation number"
+                  />
+                </div>
+
+                <div className="border-b border-line pb-5">
                   <label className="form-label mb-2">Quotation Type</label>
                   <div className="grid grid-cols-2 gap-3">
                     <button
@@ -915,8 +964,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                       onClick={() => setQuotationType("Catering + Decoration")}
                       className={`px-4 py-3 rounded-xl border text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
                         quotationType === "Catering + Decoration"
-                          ? "bg-brand-500/15 text-brand-400 border-brand-500/30 shadow-lg shadow-brand-500/5"
-                          : "bg-surface-600 text-surface-200 border-transparent hover:border-surface-400"
+                          ? "bg-forest-soft text-forest border-[#cbd8ce] shadow-lg shadow-brand-500/5"
+                          : "bg-subtle text-ink-secondary border-transparent hover:border-surface-400"
                       }`}
                     >
                       🍽️ Catering + Decoration
@@ -926,8 +975,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                       onClick={() => setQuotationType("Decoration Only")}
                       className={`px-4 py-3 rounded-xl border text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
                         quotationType === "Decoration Only"
-                          ? "bg-brand-500/15 text-brand-400 border-brand-500/30 shadow-lg shadow-brand-500/5"
-                          : "bg-surface-600 text-surface-200 border-transparent hover:border-surface-400"
+                          ? "bg-forest-soft text-forest border-[#cbd8ce] shadow-lg shadow-brand-500/5"
+                          : "bg-subtle text-ink-secondary border-transparent hover:border-surface-400"
                       }`}
                     >
                       ✨ Decoration Only
@@ -935,7 +984,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                   </div>
                 </div>
 
-                <div className="border-b border-white/5 pb-5">
+                <div className="border-b border-line pb-5">
                   <label className="form-label mb-2">Pricing Mode</label>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <button
@@ -943,8 +992,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                       onClick={() => switchPricingMode(false)}
                       className={`px-4 py-3 rounded-xl border text-left transition-all ${
                         !isDirectTotal
-                          ? "bg-brand-500/15 text-brand-400 border-brand-500/30 shadow-lg shadow-brand-500/5"
-                          : "bg-surface-600 text-surface-200 border-transparent hover:border-surface-400"
+                          ? "bg-forest-soft text-forest border-[#cbd8ce] shadow-lg shadow-brand-500/5"
+                          : "bg-subtle text-ink-secondary border-transparent hover:border-surface-400"
                       }`}
                     >
                       <div className="text-sm font-semibold">Item-wise / Per-Plate Pricing</div>
@@ -957,8 +1006,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                       onClick={() => switchPricingMode(true)}
                       className={`px-4 py-3 rounded-xl border text-left transition-all ${
                         isDirectTotal
-                          ? "bg-brand-500/15 text-brand-400 border-brand-500/30 shadow-lg shadow-brand-500/5"
-                          : "bg-surface-600 text-surface-200 border-transparent hover:border-surface-400"
+                          ? "bg-forest-soft text-forest border-[#cbd8ce] shadow-lg shadow-brand-500/5"
+                          : "bg-subtle text-ink-secondary border-transparent hover:border-surface-400"
                       }`}
                     >
                       <div className="text-sm font-semibold">Direct Total Quotation</div>
@@ -972,7 +1021,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div className="relative">
                     <label className="form-label">
-                      Client Name <span className="text-red-400">*</span>
+                      Client Name <span className="text-danger-fg">*</span>
                     </label>
                     <input
                       value={clientName}
@@ -982,16 +1031,42 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                       onFocus={() => clientSuggestions.length > 0 && setShowSuggestions(true)}
                       onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                     />
+                    {selectedClientId ? (
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-success-fg">
+                        <span>Linked to existing customer #{selectedClientId}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedClientId(null)}
+                          className="text-ink-muted hover:text-ink underline"
+                        >
+                          Unlink / Create New
+                        </button>
+                      </div>
+                    ) : (
+                      clientName.trim() && (
+                        <div className="mt-1 text-[11px] text-ink-muted">
+                          {clientContact.trim()
+                            ? `Will match by phone or create new (${activeBusiness?.name || "Catering"})`
+                            : "No phone entered — pick a suggestion or a new customer will be created"}
+                        </div>
+                      )
+                    )}
                     {showSuggestions && (
-                      <div className="absolute z-10 top-full left-0 right-0 mt-1 bg-surface-700 border border-surface-500 rounded-xl shadow-xl max-h-48 overflow-y-auto">
+                      <div className="absolute z-10 top-full left-0 right-0 mt-1 bg-card border border-line-strong rounded-xl shadow-xl max-h-56 overflow-y-auto">
                         {clientSuggestions.map((c) => (
                           <button
                             key={c.id}
+                            type="button"
                             onClick={() => selectClient(c)}
-                            className="w-full text-left px-4 py-3 hover:bg-surface-600 transition-colors text-sm"
+                            className="w-full text-left px-4 py-3 hover:bg-subtle transition-colors text-sm border-b border-line last:border-b-0"
                           >
-                            <div className="font-medium text-white">{c.name}</div>
-                            <div className="text-surface-200 text-xs">{c.contact}</div>
+                            <div className="font-medium text-ink">{c.name}</div>
+                            <div className="text-ink-secondary text-xs">
+                              {c.contact || "No phone"}
+                            </div>
+                            {c.address && (
+                              <div className="text-ink-muted text-xs truncate">{c.address}</div>
+                            )}
                           </button>
                         ))}
                       </div>
@@ -1003,7 +1078,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                       value={clientContact}
                       onChange={(e) => setClientContact(e.target.value)}
                       className="form-input"
-                      placeholder="Phone number"
+                      placeholder="Phone number (used to match customers)"
                     />
                   </div>
                 </div>
@@ -1065,24 +1140,24 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
           {effectiveStep === 2 && (
             <div className="animate-slide-up space-y-6">
               <div className="flex items-center gap-3 mb-6">
-                <Calendar size={22} className="text-brand-400" />
-                <h2 className="text-xl font-bold text-white">Event Schedule</h2>
+                <Calendar size={22} className="text-forest" />
+                <h2 className="text-xl font-bold text-ink">Event Schedule</h2>
               </div>
-              <p className="text-surface-300 text-sm -mt-4 mb-4">
+              <p className="text-ink-muted text-sm -mt-4 mb-4">
                 Add dates and select the time sessions for each day. You&apos;ll configure menu and guest details in the next step.
               </p>
 
               {days.map((day, i) => (
                 <div key={i} className="glass-card p-6 space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-surface-100">Day {i + 1}</h3>
+                    <h3 className="text-sm font-semibold text-ink">Day {i + 1}</h3>
                     {days.length > 1 && (
                       <button
                         onClick={() => {
                           setDays(days.filter((_, j) => j !== i));
                           setActiveSessionKey("");
                         }}
-                        className="btn-icon text-red-400"
+                        className="btn-icon text-danger-fg"
                       >
                         <Trash2 size={14} />
                       </button>
@@ -1121,8 +1196,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                             }}
                             className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
                               exists
-                                ? "bg-brand-500/20 text-brand-400 border border-brand-500/30"
-                                : "bg-surface-600 text-surface-200 border border-transparent hover:border-surface-400"
+                                ? "bg-forest-soft text-forest border border-[#cbd8ce]"
+                                : "bg-subtle text-ink-secondary border border-transparent hover:border-surface-400"
                             }`}
                           >
                             {preset}
@@ -1169,13 +1244,13 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                         {day.sessions.map((session, si) => (
                           <div
                             key={si}
-                            className="flex items-center gap-2 bg-surface-600 rounded-xl px-3 py-2 text-sm"
+                            className="flex items-center gap-2 bg-subtle rounded-xl px-3 py-2 text-sm"
                           >
-                            <Clock size={12} className="text-brand-400" />
-                            <span className="text-white font-medium">{session.time}</span>
+                            <Clock size={12} className="text-forest" />
+                            <span className="text-ink font-medium">{session.time}</span>
                             <button
                               onClick={() => removeSessionFromDay(i, si)}
-                              className="text-red-400 hover:text-red-300 transition-colors"
+                              className="text-danger-fg hover:text-danger-fg transition-colors"
                             >
                               <Minus size={12} />
                             </button>
@@ -1200,18 +1275,18 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
           {effectiveStep === 3 && (
             <div className="animate-slide-up">
               <div className="flex items-center gap-3 mb-6">
-                <Clock size={22} className="text-brand-400" />
-                <h2 className="text-xl font-bold text-white">Session Details</h2>
+                <Clock size={22} className="text-forest" />
+                <h2 className="text-xl font-bold text-ink">Session Details</h2>
               </div>
-              <p className="text-surface-300 text-sm -mt-4 mb-6">
+              <p className="text-ink-muted text-sm -mt-4 mb-6">
                 Configure guests, price, and menu for each session individually.
               </p>
 
               {allSessions.length === 0 ? (
                 <div className="glass-card p-12 text-center">
-                  <Calendar size={48} className="mx-auto mb-4 text-surface-300 opacity-50" />
-                  <h3 className="text-lg font-semibold text-white mb-2">No sessions added yet</h3>
-                  <p className="text-surface-200 text-sm mb-4">
+                  <Calendar size={48} className="mx-auto mb-4 text-ink-muted opacity-50" />
+                  <h3 className="text-lg font-semibold text-ink mb-2">No sessions added yet</h3>
+                  <p className="text-ink-secondary text-sm mb-4">
                     Go back to the Event step to add dates and sessions first.
                   </p>
                   <button onClick={() => setStep(2)} className="btn-primary">
@@ -1233,8 +1308,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                           onClick={() => setActiveSessionKey(key)}
                           className={`flex-shrink-0 px-4 py-3 rounded-xl text-sm font-medium transition-all border ${
                             isActive
-                              ? "bg-brand-500/15 text-brand-400 border-brand-500/30 shadow-lg shadow-brand-500/10"
-                              : "bg-surface-700 text-surface-200 border-surface-500 hover:border-surface-400 hover:text-white"
+                              ? "bg-forest-soft text-forest border-[#cbd8ce] shadow-lg shadow-brand-500/10"
+                              : "bg-card text-ink-secondary border-line-strong hover:border-surface-400 hover:text-ink"
                           }`}
                         >
                           <div className="text-xs opacity-70 mb-0.5">{formatDate(date)}</div>
@@ -1246,12 +1321,12 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                               </span>
                             )}
                             {hasItems && (
-                              <span className="text-[10px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded-full">
+                              <span className="text-[10px] bg-info-bg text-info-fg px-1.5 py-0.5 rounded-full">
                                 {session.items.length} items
                               </span>
                             )}
                             {!hasGuests && !hasItems && (
-                              <span className="text-[10px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded-full">
+                              <span className="text-[10px] bg-warning-bg text-warning-fg px-1.5 py-0.5 rounded-full">
                                 Not configured
                               </span>
                             )}
@@ -1263,23 +1338,23 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
 
                   {activeSessionData && (
                     <div className="space-y-6">
-                      <div className="glass-card p-4 bg-brand-500/5 border border-brand-500/10">
+                      <div className="glass-card p-4 bg-forest-soft/40 border border-brand-500/10">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-brand-500/20 flex items-center justify-center">
-                            <Clock size={18} className="text-brand-400" />
+                          <div className="w-10 h-10 rounded-xl bg-forest-soft flex items-center justify-center">
+                            <Clock size={18} className="text-forest" />
                           </div>
                           <div>
-                            <h3 className="font-semibold text-white">
+                            <h3 className="font-semibold text-ink">
                               {formatDate(days[activeSessionData.dayIdx].date)} — {activeSessionData.session.time}
                             </h3>
-                            <p className="text-xs text-surface-300">Configure guests, rate, and menu for this session</p>
+                            <p className="text-xs text-ink-muted">Configure guests, rate, and menu for this session</p>
                           </div>
                         </div>
                       </div>
 
                       <div className="glass-card p-6">
-                        <h3 className="text-sm font-semibold text-surface-100 mb-4 flex items-center gap-2">
-                          <Users size={16} className="text-brand-400" />
+                        <h3 className="text-sm font-semibold text-ink mb-4 flex items-center gap-2">
+                          <Users size={16} className="text-forest" />
                           Guests & Pricing
                         </h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1301,7 +1376,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                           <div>
                             <label className="form-label">Rate Per Person (₹)</label>
                             {isDirectTotal ? (
-                              <div className="h-16 rounded-xl bg-surface-700/60 border border-brand-500/20 px-4 flex items-center justify-center text-center text-xs text-surface-200">
+                              <div className="h-16 rounded-xl bg-card/60 border border-[#cbd8ce] px-4 flex items-center justify-center text-center text-xs text-ink-secondary">
                                 Direct Total mode active — per-person rate not needed (enter total in Extras step)
                               </div>
                             ) : (
@@ -1322,8 +1397,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                         </div>
 
                         {!isDirectTotal && activeSessionData.session.guests > 0 && activeSessionData.session.ratePerPerson > 0 && (
-                          <div className="mt-4 p-3 bg-brand-500/10 border border-brand-500/20 rounded-xl text-center">
-                            <p className="text-surface-200 text-xs mb-0.5">Session Amount</p>
+                          <div className="mt-4 p-3 bg-forest-soft/70 border border-[#cbd8ce] rounded-xl text-center">
+                            <p className="text-ink-secondary text-xs mb-0.5">Session Amount</p>
                             <p className="text-xl font-bold gradient-text">
                               ₹{(activeSessionData.session.guests * activeSessionData.session.ratePerPerson).toLocaleString("en-IN")}
                             </p>
@@ -1333,8 +1408,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
 
                       <div>
                         <div className="flex items-center justify-between mb-4">
-                          <h3 className="text-sm font-semibold text-surface-100 flex items-center gap-2">
-                            <BookOpen size={16} className="text-brand-400" />
+                          <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
+                            <BookOpen size={16} className="text-forest" />
                             Menu for this Session
                           </h3>
                           <div className="flex items-center gap-2">
@@ -1344,17 +1419,17 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                   <BookOpen size={12} />
                                   Templates
                                 </button>
-                                <div className="absolute right-0 top-full mt-2 bg-surface-700 border border-surface-500 rounded-xl shadow-2xl w-64 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-20">
+                                <div className="absolute right-0 top-full mt-2 bg-card border border-line-strong rounded-xl shadow-2xl w-64 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-20">
                                   {templates.map((t) => (
-                                    <div key={t.id} className="flex items-center justify-between px-4 py-2.5 hover:bg-surface-600">
+                                    <div key={t.id} className="flex items-center justify-between px-4 py-2.5 hover:bg-subtle">
                                       <button
                                         onClick={() => loadTemplate(t)}
-                                        className="text-sm text-white flex-1 text-left"
+                                        className="text-sm text-ink flex-1 text-left"
                                       >
                                         {t.name}
-                                        <span className="text-surface-300 text-xs ml-2">({t.items.length} items)</span>
+                                        <span className="text-ink-muted text-xs ml-2">({t.items.length} items)</span>
                                       </button>
-                                      <button onClick={() => deleteTemplate(t.id)} className="text-red-400 hover:text-red-300 ml-2">
+                                      <button onClick={() => deleteTemplate(t.id)} className="text-danger-fg hover:text-danger-fg ml-2">
                                         <Trash2 size={12} />
                                       </button>
                                     </div>
@@ -1396,7 +1471,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                           <div className="space-y-4">
                             <div className="relative">
-                              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-300" />
+                              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
                               <input
                                 value={menuSearch}
                                 onChange={(e) => setMenuSearch(e.target.value)}
@@ -1405,10 +1480,10 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                               />
                             </div>
 
-                            <div className="glass-card p-3 border border-dashed border-amber-500/30 bg-amber-500/5">
+                            <div className="glass-card p-3 border border-dashed border-warning-border bg-warning-bg/60">
                               <div className="flex items-center gap-2 mb-2">
-                                <PenLine size={14} className="text-amber-400" />
-                                <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider">Write Your Own Item</span>
+                                <PenLine size={14} className="text-warning-fg" />
+                                <span className="text-xs font-semibold text-warning-fg uppercase tracking-wider">Write Your Own Item</span>
                               </div>
                               <div className="flex gap-2">
                                 <input
@@ -1445,23 +1520,23 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                 <div key={group.id} className="glass-card overflow-hidden">
                                   <button
                                     onClick={() => toggleCategory(group.id)}
-                                    className="w-full flex items-center justify-between p-4 hover:bg-surface-600/50 transition-colors"
+                                    className="w-full flex items-center justify-between p-4 hover:bg-subtle transition-colors"
                                   >
                                     <div className="flex items-center gap-3">
                                       {expandedCategories.has(group.id) ? (
-                                        <ChevronDown size={16} className="text-brand-400" />
+                                        <ChevronDown size={16} className="text-forest" />
                                       ) : (
-                                        <ChevronRight size={16} className="text-surface-300" />
+                                        <ChevronRight size={16} className="text-ink-muted" />
                                       )}
-                                      <span className="font-medium text-white">{group.name}</span>
-                                      <span className="text-xs text-surface-300 bg-surface-600 px-2 py-0.5 rounded-full">
+                                      <span className="font-medium text-ink">{group.name}</span>
+                                      <span className="text-xs text-ink-muted bg-subtle px-2 py-0.5 rounded-full">
                                         {group.items.length}
                                       </span>
                                     </div>
                                   </button>
 
                                   {expandedCategories.has(group.id) && (
-                                    <div className="border-t border-white/5">
+                                    <div className="border-t border-line">
                                       {group.directItems.map((item) => {
                                         const isSelected = activeSessionData.session.items.some(
                                           (s) => s.foodItemId === item.id
@@ -1469,14 +1544,14 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                         return (
                                           <div
                                             key={item.id}
-                                            className={`flex items-center justify-between px-4 py-3 hover:bg-surface-600/30 transition-colors ${
-                                              isSelected ? "bg-brand-500/5" : ""
+                                            className={`flex items-center justify-between px-4 py-3 hover:bg-subtle/60 transition-colors ${
+                                              isSelected ? "bg-forest-soft/40" : ""
                                             }`}
                                           >
                                             <div className="pl-7">
-                                              <span className="text-sm text-white">{item.gujaratiName}</span>
+                                              <span className="text-sm text-ink">{item.gujaratiName}</span>
                                               {item.englishName && (
-                                                <span className="text-xs text-surface-300 ml-2">
+                                                <span className="text-xs text-ink-muted ml-2">
                                                   ({item.englishName})
                                                 </span>
                                               )}
@@ -1489,8 +1564,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                               }
                                               className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all ${
                                                 isSelected
-                                                  ? "bg-red-500/20 text-red-400 hover:bg-red-500/30"
-                                                  : "bg-brand-500/20 text-brand-400 hover:bg-brand-500/30"
+                                                  ? "bg-danger-bg text-danger-fg hover:bg-[#fee2e2]"
+                                                  : "bg-forest-soft text-forest hover:bg-[#d8e3da]"
                                               }`}
                                             >
                                               {isSelected ? <Minus size={14} /> : <Plus size={14} />}
@@ -1502,19 +1577,19 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                       {group.subCatGroups.map((subGroup) => {
                                         const subKey = `${group.id}-${subGroup.id}`;
                                         return (
-                                          <div key={subGroup.id} className="border-t border-white/5">
+                                          <div key={subGroup.id} className="border-t border-line">
                                             <button
                                               onClick={() => toggleSubCategory(subKey)}
-                                              className="w-full flex items-center justify-between px-4 py-2.5 pl-10 hover:bg-surface-600/30 transition-colors"
+                                              className="w-full flex items-center justify-between px-4 py-2.5 pl-10 hover:bg-subtle/60 transition-colors"
                                             >
                                               <div className="flex items-center gap-2">
                                                 {expandedSubCategories.has(subKey) ? (
-                                                  <ChevronDown size={14} className="text-amber-400" />
+                                                  <ChevronDown size={14} className="text-warning-fg" />
                                                 ) : (
-                                                  <ChevronRight size={14} className="text-surface-400" />
+                                                  <ChevronRight size={14} className="text-ink-muted" />
                                                 )}
-                                                <span className="text-sm font-medium text-amber-400/90">{subGroup.name}</span>
-                                                <span className="text-[10px] text-surface-400 bg-surface-600/50 px-1.5 py-0.5 rounded-full">
+                                                <span className="text-sm font-medium text-warning-fg">{subGroup.name}</span>
+                                                <span className="text-[10px] text-ink-muted bg-subtle px-1.5 py-0.5 rounded-full">
                                                   {subGroup.items.length}
                                                 </span>
                                               </div>
@@ -1529,14 +1604,14 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                                   return (
                                                     <div
                                                       key={item.id}
-                                                      className={`flex items-center justify-between px-4 py-2.5 hover:bg-surface-600/30 transition-colors ${
-                                                        isSelected ? "bg-brand-500/5" : ""
+                                                      className={`flex items-center justify-between px-4 py-2.5 hover:bg-subtle/60 transition-colors ${
+                                                        isSelected ? "bg-forest-soft/40" : ""
                                                       }`}
                                                     >
                                                       <div className="pl-14">
-                                                        <span className="text-sm text-white">{item.gujaratiName}</span>
+                                                        <span className="text-sm text-ink">{item.gujaratiName}</span>
                                                         {item.englishName && (
-                                                          <span className="text-xs text-surface-300 ml-2">
+                                                          <span className="text-xs text-ink-muted ml-2">
                                                             ({item.englishName})
                                                           </span>
                                                         )}
@@ -1549,8 +1624,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                                         }
                                                         className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all ${
                                                           isSelected
-                                                            ? "bg-red-500/20 text-red-400 hover:bg-red-500/30"
-                                                            : "bg-brand-500/20 text-brand-400 hover:bg-brand-500/30"
+                                                            ? "bg-danger-bg text-danger-fg hover:bg-[#fee2e2]"
+                                                            : "bg-forest-soft text-forest hover:bg-[#d8e3da]"
                                                         }`}
                                                       >
                                                         {isSelected ? <Minus size={14} /> : <Plus size={14} />}
@@ -1573,16 +1648,16 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                           <div>
                             <div className="glass-card p-4">
                               <div className="flex items-center justify-between mb-4">
-                                <h3 className="font-semibold text-white">
+                                <h3 className="font-semibold text-ink">
                                   Selected Menu
-                                  <span className="text-brand-400 text-sm font-normal ml-2">
+                                  <span className="text-forest text-sm font-normal ml-2">
                                     ({activeSessionData.session.items.length} items)
                                   </span>
                                 </h3>
                                 {activeSessionData.session.items.length > 0 && (
                                   <button
                                     onClick={() => updateActiveSession((s) => ({ ...s, items: [] }))}
-                                    className="text-xs text-red-400 hover:text-red-300"
+                                    className="text-xs text-danger-fg hover:text-danger-fg"
                                   >
                                     Clear All
                                   </button>
@@ -1590,7 +1665,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                               </div>
 
                               {activeSessionData.session.items.length === 0 ? (
-                                <div className="text-center py-12 text-surface-300 text-sm">
+                                <div className="text-center py-12 text-ink-muted text-sm">
                                   <BookOpen size={32} className="mx-auto mb-3 opacity-50" />
                                   Click &quot;+&quot; on food items to add them
                                 </div>
@@ -1599,20 +1674,20 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                   {activeSessionData.session.items.map((item, index) => (
                                     <div
                                       key={item.foodItemId}
-                                      className="flex items-center gap-2 p-2.5 rounded-lg bg-surface-700/50 hover:bg-surface-600/50 group"
+                                      className="flex items-center gap-2 p-2.5 rounded-lg bg-subtle/60 hover:bg-subtle group"
                                     >
-                                      <span className="text-xs text-surface-400 w-5 text-right">{index + 1}.</span>
+                                      <span className="text-xs text-ink-muted w-5 text-right">{index + 1}.</span>
                                       <div className="flex-1 min-w-0">
-                                        <p className="text-sm text-white truncate flex items-center gap-1.5">
+                                        <p className="text-sm text-ink truncate flex items-center gap-1.5">
                                           {item.gujaratiName}
                                           {item.isCustom && (
-                                            <span className="inline-flex items-center text-[9px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded-full font-medium">
+                                            <span className="inline-flex items-center text-[9px] bg-warning-bg text-warning-fg px-1.5 py-0.5 rounded-full font-medium">
                                               <PenLine size={8} className="mr-0.5" />
                                               Custom
                                             </span>
                                           )}
                                         </p>
-                                        <p className="text-[10px] text-surface-300">
+                                        <p className="text-[10px] text-ink-muted">
                                           {item.categoryName}
                                           {item.subCategoryName ? ` › ${item.subCategoryName}` : ""}
                                         </p>
@@ -1634,7 +1709,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                         </button>
                                         <button
                                           onClick={() => removeItemFromSession(item.foodItemId)}
-                                          className="btn-icon !p-1 text-red-400"
+                                          className="btn-icon !p-1 text-danger-fg"
                                         >
                                           <Minus size={12} />
                                         </button>
@@ -1658,15 +1733,15 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
             <div className="animate-slide-up space-y-6">
               <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
                 <div className="flex items-center gap-3">
-                  <FileText size={22} className="text-brand-400" />
-                  <h2 className="text-xl font-bold text-white">Additional Charges & Terms</h2>
+                  <FileText size={22} className="text-forest" />
+                  <h2 className="text-xl font-bold text-ink">Additional Charges & Terms</h2>
                 </div>
-                <div className="inline-flex rounded-xl bg-surface-800/80 p-1 border border-surface-500/20">
+                <div className="inline-flex rounded-xl bg-subtle/70 p-1 border border-line">
                   <button
                     type="button"
                     onClick={() => switchPricingMode(false)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                      !isDirectTotal ? "bg-brand-500 text-white" : "text-surface-200 hover:text-white"
+                      !isDirectTotal ? "bg-forest text-white" : "text-ink-secondary hover:text-ink"
                     }`}
                   >
                     Detailed Pricing
@@ -1675,7 +1750,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                     type="button"
                     onClick={() => switchPricingMode(true)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                      isDirectTotal ? "bg-brand-500 text-white" : "text-surface-200 hover:text-white"
+                      isDirectTotal ? "bg-forest text-white" : "text-ink-secondary hover:text-ink"
                     }`}
                   >
                     Direct Total
@@ -1685,8 +1760,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
 
               <div className="glass-card p-6">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-sm font-semibold text-surface-100 flex items-center gap-2">
-                    <IndianRupee size={16} className="text-brand-400" />
+                  <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
+                    <IndianRupee size={16} className="text-forest" />
                     Decoration / Arrangement Items
                   </h3>
                   <button
@@ -1702,13 +1777,13 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b border-white/10">
-                          <th className="text-left py-2 px-2 text-surface-200 font-medium text-xs uppercase tracking-wider">Item Name</th>
-                          <th className="text-center py-2 px-2 text-surface-200 font-medium text-xs uppercase tracking-wider w-24">Qty</th>
+                        <tr className="border-b border-line">
+                          <th className="text-left py-2 px-2 text-ink-secondary font-medium text-xs uppercase tracking-wider">Item Name</th>
+                          <th className="text-center py-2 px-2 text-ink-secondary font-medium text-xs uppercase tracking-wider w-24">Qty</th>
                           {!isDirectTotal && (
                             <>
-                              <th className="text-center py-2 px-2 text-surface-200 font-medium text-xs uppercase tracking-wider w-32">Price (₹)</th>
-                              <th className="text-right py-2 px-2 text-surface-200 font-medium text-xs uppercase tracking-wider w-32">Total (₹)</th>
+                              <th className="text-center py-2 px-2 text-ink-secondary font-medium text-xs uppercase tracking-wider w-32">Price (₹)</th>
+                              <th className="text-right py-2 px-2 text-ink-secondary font-medium text-xs uppercase tracking-wider w-32">Total (₹)</th>
                             </>
                           )}
                           <th className="w-10"></th>
@@ -1716,7 +1791,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                       </thead>
                       <tbody>
                         {decorationItems.map((item, idx) => (
-                          <tr key={idx} className="border-b border-white/5 group">
+                          <tr key={idx} className="border-b border-line group">
                             <td className="py-2 px-1">
                               <input
                                 value={item.name}
@@ -1759,7 +1834,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                                     min={0}
                                   />
                                 </td>
-                                <td className="py-2 px-2 text-right font-medium text-white">
+                                <td className="py-2 px-2 text-right font-medium text-ink">
                                   ₹{(item.quantity * item.price).toLocaleString("en-IN")}
                                 </td>
                               </>
@@ -1767,7 +1842,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                             <td className="py-2 px-1">
                               <button
                                 onClick={() => setDecorationItems(decorationItems.filter((_, i) => i !== idx))}
-                                className="btn-icon !p-1 text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                                className="btn-icon !p-1 text-danger-fg opacity-0 group-hover:opacity-100 transition-opacity"
                               >
                                 <Trash2 size={14} />
                               </button>
@@ -1777,8 +1852,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                       </tbody>
                       {!isDirectTotal && (
                         <tfoot>
-                          <tr className="border-t border-white/10">
-                            <td colSpan={3} className="py-3 px-2 text-right font-semibold text-surface-100">Decoration Total</td>
+                          <tr className="border-t border-line">
+                            <td colSpan={3} className="py-3 px-2 text-right font-semibold text-ink">Decoration Total</td>
                             <td className="py-3 px-2 text-right font-bold text-lg gradient-text">
                               ₹{decorationCharge.toLocaleString("en-IN")}
                             </td>
@@ -1789,18 +1864,18 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                     </table>
                   </div>
                 ) : (
-                  <div className="text-center py-8 text-surface-300 text-sm">
+                  <div className="text-center py-8 text-ink-muted text-sm">
                     <IndianRupee size={32} className="mx-auto mb-3 opacity-40" />
                     <p>No decoration items added yet</p>
-                    <p className="text-xs mt-1 text-surface-400">Click &quot;Add Item&quot; to add tent, chairs, etc.</p>
+                    <p className="text-xs mt-1 text-ink-muted">Click &quot;Add Item&quot; to add tent, chairs, etc.</p>
                   </div>
                 )}
               </div>
 
               {isDirectTotal ? (
-                <div className="glass-card p-6 glow-brand">
-                  <h3 className="text-sm font-semibold text-surface-100 mb-2">Direct Quotation Total (₹)</h3>
-                  <p className="text-xs text-surface-300 mb-4">
+                <div className="glass-card p-6 ">
+                  <h3 className="text-sm font-semibold text-ink mb-2">Direct Quotation Total (₹)</h3>
+                  <p className="text-xs text-ink-muted mb-4">
                     Enter the direct lump-sum total for all selected menu and decoration items.
                   </p>
                   <input
@@ -1814,7 +1889,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                 </div>
               ) : (
                 <div className="glass-card p-6">
-                  <h3 className="text-sm font-semibold text-surface-100 mb-4">Other Charges (Optional)</h3>
+                  <h3 className="text-sm font-semibold text-ink mb-4">Other Charges (Optional)</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div>
                       <label className="form-label">Live Counter Charge (₹)</label>
@@ -1852,15 +1927,15 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
               <div className="glass-card p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-sm font-semibold text-surface-100">Show Pricing Total in PDF</h3>
-                    <p className="text-xs text-surface-300 mt-1">
+                    <h3 className="text-sm font-semibold text-ink">Show Pricing Total in PDF</h3>
+                    <p className="text-xs text-ink-muted mt-1">
                       When disabled, pricing totals will be hidden in the generated PDF/preview
                     </p>
                   </div>
                   <button
                     onClick={() => setShowPricingTotal(!showPricingTotal)}
                     className={`w-12 h-6 rounded-full transition-all relative ${
-                      showPricingTotal ? "bg-brand-500" : "bg-surface-500"
+                      showPricingTotal ? "bg-forest" : "bg-surface-500"
                     }`}
                   >
                     <div
@@ -1873,7 +1948,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
               </div>
 
               <div className="glass-card p-6">
-                <h3 className="text-sm font-semibold text-surface-100 mb-4">Extra Notes</h3>
+                <h3 className="text-sm font-semibold text-ink mb-4">Extra Notes</h3>
                 <textarea
                   value={extraNotes}
                   onChange={(e) => setExtraNotes(e.target.value)}
@@ -1884,7 +1959,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
               </div>
 
               <div className="glass-card p-6">
-                <h3 className="text-sm font-semibold text-surface-100 mb-4">Terms & Conditions</h3>
+                <h3 className="text-sm font-semibold text-ink mb-4">Terms & Conditions</h3>
                 <textarea
                   value={terms}
                   onChange={(e) => setTerms(e.target.value)}
@@ -1894,41 +1969,41 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                 />
               </div>
 
-              <div className="glass-card p-6 glow-brand">
-                <h3 className="text-sm font-semibold text-surface-100 mb-4">Quotation Summary</h3>
+              <div className="glass-card p-6 ">
+                <h3 className="text-sm font-semibold text-ink mb-4">Quotation Summary</h3>
                 <div className="space-y-2 text-sm">
                   {!isDirectTotal && allSessions.map(({ dayIdx, sessionIdx, date, time, session }) => {
                     const sessionAmount = session.guests * session.ratePerPerson;
                     if (sessionAmount <= 0) return null;
                     return (
                       <div key={`${dayIdx}-${sessionIdx}`} className="flex justify-between">
-                        <span className="text-surface-200">
+                        <span className="text-ink-secondary">
                           {formatDate(date)} {time} ({session.guests} × ₹{session.ratePerPerson})
                         </span>
-                        <span className="text-white">₹{sessionAmount.toLocaleString("en-IN")}</span>
+                        <span className="text-ink">₹{sessionAmount.toLocaleString("en-IN")}</span>
                       </div>
                     );
                   })}
                   {!isDirectTotal && decorationCharge > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-surface-200">Decoration</span>
-                      <span className="text-white">₹{decorationCharge.toLocaleString("en-IN")}</span>
+                      <span className="text-ink-secondary">Decoration</span>
+                      <span className="text-ink">₹{decorationCharge.toLocaleString("en-IN")}</span>
                     </div>
                   )}
                   {!isDirectTotal && liveCounterCharge > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-surface-200">Live Counter</span>
-                      <span className="text-white">₹{liveCounterCharge.toLocaleString("en-IN")}</span>
+                      <span className="text-ink-secondary">Live Counter</span>
+                      <span className="text-ink">₹{liveCounterCharge.toLocaleString("en-IN")}</span>
                     </div>
                   )}
                   {!isDirectTotal && otherCharges > 0 && (
                     <div className="flex justify-between">
-                      <span className="text-surface-200">Other Charges</span>
-                      <span className="text-white">₹{otherCharges.toLocaleString("en-IN")}</span>
+                      <span className="text-ink-secondary">Other Charges</span>
+                      <span className="text-ink">₹{otherCharges.toLocaleString("en-IN")}</span>
                     </div>
                   )}
-                  <div className={`${!isDirectTotal ? "border-t border-white/10 pt-2 " : ""}flex justify-between`}>
-                    <span className="font-semibold text-white">
+                  <div className={`${!isDirectTotal ? "border-t border-line pt-2 " : ""}flex justify-between`}>
+                    <span className="font-semibold text-ink">
                       {isDirectTotal ? "Direct Total" : "Total"}
                     </span>
                     <span className="text-xl font-bold gradient-text">
@@ -1944,8 +2019,8 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
             <div className="animate-slide-up">
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
-                  <Eye size={22} className="text-brand-400" />
-                  <h2 className="text-xl font-bold text-white">
+                  <Eye size={22} className="text-forest" />
+                  <h2 className="text-xl font-bold text-ink">
                     {mode === "edit" ? "Preview & Save" : "Preview & Download"}
                   </h2>
                 </div>
@@ -1954,7 +2029,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                     <Printer size={16} />
                     Print
                   </button>
-                  <button onClick={generatePDF} className="btn-secondary" title="Download PDF">
+                  <button onClick={generatePDF} className="btn-secondary" title="Choose Save as PDF">
                     <FileText size={16} />
                     PDF
                   </button>
@@ -1962,7 +2037,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
                     <FileType size={16} />
                     Word
                   </button>
-                  <button onClick={saveQuotation} className="btn-primary" disabled={saving}>
+                  <button onClick={() => saveQuotation()} className="btn-primary" disabled={saving}>
                     <Save size={16} />
                     {saving ? "Saving..." : mode === "edit" ? "Update Quotation" : "Save Quotation"}
                   </button>
@@ -1997,7 +2072,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
       </div>
 
       {/* Bottom Navigation */}
-      <div className="border-t border-white/5 bg-surface-800/50 px-8 py-4">
+      <div className="border-t border-line bg-sidebar px-8 py-4">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
           <button
             onClick={() => {
@@ -2013,7 +2088,7 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
             Previous
           </button>
 
-          <div className="text-sm text-surface-300">
+          <div className="text-sm text-ink-muted">
             Step {currentStepIndex + 1} of {activeSteps.length}
           </div>
 
@@ -2031,13 +2106,22 @@ export function QuotationForm({ mode, quotationId }: QuotationFormProps) {
               <ArrowRight size={16} />
             </button>
           ) : (
-            <button onClick={saveQuotation} className="btn-primary" disabled={saving}>
+            <button onClick={() => saveQuotation()} className="btn-primary" disabled={saving}>
               <Save size={16} />
               {saving ? "Saving..." : mode === "edit" ? "Update Quotation" : "Save Quotation"}
             </button>
           )}
         </div>
       </div>
+
+      {clientConflict && (
+        <CustomerConflictModal
+          conflict={clientConflict}
+          submitting={saving}
+          onResolve={(action) => saveQuotation(action)}
+          onCancel={() => setClientConflict(null)}
+        />
+      )}
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { PortalDropdown } from "@/components/PortalDropdown";
+import { useConfirm } from "@/components/ui";
 import {
   CashBookDay,
   CashBookEntry,
@@ -29,6 +30,7 @@ import {
 } from "./types";
 
 interface BookTabProps {
+  businessId: number;
   quotations: QuotationOption[];
   onSwitchToAdd: () => void;
   onAddMoreToDate: (date: string) => void;
@@ -36,11 +38,13 @@ interface BookTabProps {
 }
 
 export function BookTab({
+  businessId,
   quotations,
   onSwitchToAdd,
   onAddMoreToDate,
   showToast,
 }: BookTabProps) {
+  const confirm = useConfirm();
   const [allDays, setAllDays] = useState<CashBookDay[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchDate, setSearchDate] = useState("");
@@ -66,9 +70,10 @@ export function BookTab({
   const [exportCustomEnd, setExportCustomEnd] = useState("");
 
   const loadDays = useCallback(async (search?: string) => {
-    let url = "/api/cashbook";
-    if (search) url += `?search=${search}`;
-    const res = await fetch(url);
+    const params = new URLSearchParams();
+    params.set("businessId", String(businessId));
+    if (search) params.set("search", search);
+    const res = await fetch(`/api/cashbook?${params.toString()}`);
     if (!res.ok) throw new Error("Failed");
     const data: CashBookDay[] = await res.json();
     return data.map((day) => ({
@@ -78,7 +83,7 @@ export function BookTab({
         tempId: entry.tempId || (entry.id ? undefined : generateTempId()),
       })),
     }));
-  }, []);
+  }, [businessId]);
 
   useEffect(() => {
     let active = true;
@@ -201,7 +206,13 @@ export function BookTab({
 
   const deleteEntry = async (id?: number) => {
     if (id === undefined) return;
-    if (!confirm("Delete this entry?")) return;
+    const ok = await confirm({
+      title: "Delete cash book entry",
+      message: "Delete this entry from the cash book?",
+      confirmLabel: "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/cashbook/entries/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed");
@@ -213,11 +224,18 @@ export function BookTab({
   };
 
   const doExport = (range: string, date?: string, startDate?: string, endDate?: string) => {
-    let url = `/api/cashbook/export?range=${range}`;
-    if (date) url += `&date=${date}`;
-    if (startDate) url += `&startDate=${startDate}`;
-    if (endDate) url += `&endDate=${endDate}`;
-    window.open(url, "_blank");
+    const params = new URLSearchParams();
+    params.set("businessId", String(businessId));
+    params.set("range", range);
+    if (date) params.set("date", date);
+    if (startDate) params.set("startDate", startDate);
+    if (endDate) params.set("endDate", endDate);
+    const url = `/api/cashbook/export?${params.toString()}`;
+    const link = document.createElement("a");
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
     setExportMenuTarget(null);
     setShowGlobalExport(false);
     setShowCustomRange(false);
@@ -236,7 +254,7 @@ export function BookTab({
       <div className="glass-card p-4 mb-6 relative z-50" style={{ transform: "none" }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Search size={16} className="text-surface-200" />
+            <Search size={16} className="text-ink-secondary" />
             <input
               type="date"
               value={searchDate}
@@ -247,7 +265,7 @@ export function BookTab({
             {searchDate && (
               <button
                 onClick={() => setSearchDate("")}
-                className="btn-icon !p-1.5 text-surface-300 hover:!text-red-400"
+                className="btn-icon !p-1.5 text-ink-muted hover:!text-danger-fg"
                 title="Clear search"
               >
                 <X size={14} />
@@ -275,26 +293,26 @@ export function BookTab({
             >
               <button
                 onClick={() => doExport("today")}
-                className="w-full text-left px-3 py-2 text-sm rounded-lg text-surface-100 hover:bg-surface-600/60 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-2 text-sm rounded-lg text-ink hover:bg-subtle/60 transition-colors cursor-pointer"
               >
                 Today
               </button>
               <button
                 onClick={() => doExport("this_month")}
-                className="w-full text-left px-3 py-2 text-sm rounded-lg text-surface-100 hover:bg-surface-600/60 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-2 text-sm rounded-lg text-ink hover:bg-subtle/60 transition-colors cursor-pointer"
               >
                 This Month
               </button>
               <button
                 onClick={() => doExport("last_month")}
-                className="w-full text-left px-3 py-2 text-sm rounded-lg text-surface-100 hover:bg-surface-600/60 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-2 text-sm rounded-lg text-ink hover:bg-subtle/60 transition-colors cursor-pointer"
               >
                 Last Month
               </button>
-              <div className="border-t border-surface-500/30 my-1" />
+              <div className="border-t border-line my-1" />
               <button
                 onClick={() => setShowCustomRange(true)}
-                className="w-full text-left px-3 py-2 text-sm rounded-lg text-surface-100 hover:bg-surface-600/60 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-2 text-sm rounded-lg text-ink hover:bg-subtle/60 transition-colors cursor-pointer"
               >
                 Custom Date Range…
               </button>
@@ -329,14 +347,14 @@ export function BookTab({
 
       {loading ? (
         <div className="glass-card p-16 text-center" style={{ transform: "none" }}>
-          <Loader2 size={32} className="mx-auto mb-3 text-brand-400 animate-spin" />
-          <p className="text-surface-200 text-sm">Loading cash book…</p>
+          <Loader2 size={32} className="mx-auto mb-3 text-forest animate-spin" />
+          <p className="text-ink-secondary text-sm">Loading cash book…</p>
         </div>
       ) : allDays.length === 0 ? (
         <div className="glass-card p-16 text-center" style={{ transform: "none" }}>
           <div className="empty-state">
-            <Wallet size={40} className="mx-auto mb-3 text-surface-300" />
-            <p className="text-surface-200 text-sm">
+            <Wallet size={40} className="mx-auto mb-3 text-ink-muted" />
+            <p className="text-ink-secondary text-sm">
               {searchDate ? "No entries found for the selected date" : "No entries in the cash book yet"}
             </p>
             <button onClick={onSwitchToAdd} className="btn-primary !py-2 mt-4 !text-sm">
@@ -351,20 +369,20 @@ export function BookTab({
             return (
               <div key={day.id || day.date} className="glass-card overflow-hidden" style={{ transform: "none" }}>
                 <div
-                  className="flex items-center justify-between p-4 cursor-pointer hover:bg-surface-700/30 transition-colors border-b border-surface-500/20"
+                  className="flex items-center justify-between p-4 cursor-pointer hover:bg-subtle/40 transition-colors border-b border-line"
                   onClick={() => toggleCollapse(day.date)}
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-1.5 h-8 rounded-full bg-gradient-to-b from-brand-400 to-accent-400" />
                     <div>
-                      <h3 className="text-base font-semibold text-white">{formatDisplayDate(day.date)}</h3>
+                      <h3 className="text-base font-semibold text-ink">{formatDisplayDate(day.date)}</h3>
                       <div className="flex items-center gap-4 mt-0.5">
-                        <span className="text-xs text-emerald-400">Income: {formatCurrency(day.totalIncome)}</span>
-                        <span className="text-xs text-red-400">Expense: {formatCurrency(day.totalExpense)}</span>
-                        <span className={`text-xs font-medium ${day.netAmount >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                        <span className="text-xs text-success-fg">Income: {formatCurrency(day.totalIncome)}</span>
+                        <span className="text-xs text-danger-fg">Expense: {formatCurrency(day.totalExpense)}</span>
+                        <span className={`text-xs font-medium ${day.netAmount >= 0 ? "text-success-fg" : "text-danger-fg"}`}>
                           Net: {formatCurrency(day.netAmount)}
                         </span>
-                        <span className="text-xs text-surface-300">
+                        <span className="text-xs text-ink-muted">
                           {day.entries.length} {day.entries.length === 1 ? "entry" : "entries"}
                         </span>
                       </div>
@@ -392,7 +410,7 @@ export function BookTab({
                     >
                       <FileDown size={14} />
                     </button>
-                    {isCollapsed ? <ChevronDown size={18} className="text-surface-300" /> : <ChevronUp size={18} className="text-surface-300" />}
+                    {isCollapsed ? <ChevronDown size={18} className="text-ink-muted" /> : <ChevronUp size={18} className="text-ink-muted" />}
                   </div>
                 </div>
 
@@ -422,8 +440,8 @@ export function BookTab({
 
                           if (isEditing) {
                             return (
-                              <tr key={entry.id || entry.tempId} className="bg-surface-700/30">
-                                <td className="text-surface-300 text-xs">{i + 1}</td>
+                              <tr key={entry.id || entry.tempId} className="bg-subtle/40">
+                                <td className="text-ink-muted text-xs">{i + 1}</td>
                                 <td>
                                   <select
                                     value={editForm.entryType}
@@ -501,21 +519,21 @@ export function BookTab({
                                     className="btn-icon !p-1.5"
                                     title={editForm.attachment ? "Replace file" : "Upload file"}
                                   >
-                                    <Paperclip size={14} className={editForm.attachment ? "text-emerald-400" : ""} />
+                                    <Paperclip size={14} className={editForm.attachment ? "text-success-fg" : ""} />
                                   </button>
                                 </td>
                                 <td>
                                   <div className="flex items-center gap-1">
                                     <button
                                       onClick={saveEditEntry}
-                                      className="btn-icon !p-1.5 text-emerald-400 hover:!text-emerald-300"
+                                      className="btn-icon !p-1.5 text-success-fg hover:!text-success-fg"
                                       title="Save"
                                     >
                                       <Check size={14} />
                                     </button>
                                     <button
                                       onClick={() => setEditingEntry(null)}
-                                      className="btn-icon !p-1.5 text-surface-300 hover:!text-red-400"
+                                      className="btn-icon !p-1.5 text-ink-muted hover:!text-danger-fg"
                                       title="Cancel"
                                     >
                                       <X size={14} />
@@ -528,13 +546,13 @@ export function BookTab({
 
                           return (
                             <tr key={entry.id || entry.tempId} className="group">
-                              <td className="text-surface-300 text-xs">{i + 1}</td>
+                              <td className="text-ink-muted text-xs">{i + 1}</td>
                               <td>
                                 <span
                                   className={`badge text-xs ${
                                     entry.entryType === "Income"
-                                      ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                                      : "bg-red-500/15 text-red-400 border border-red-500/30"
+                                      ? "bg-success-bg text-success-fg border border-success-border"
+                                      : "bg-danger-bg text-danger-fg border border-danger-border"
                                   }`}
                                 >
                                   {entry.entryType}
@@ -545,48 +563,48 @@ export function BookTab({
                                 {entry.quotation ? (
                                   <Link
                                     href={`/quotations/${entry.quotation.id}`}
-                                    className="text-xs font-mono text-brand-400 hover:underline"
+                                    className="text-xs font-mono text-forest hover:underline"
                                   >
                                     {entry.quotation.quotationNumber}
                                   </Link>
                                 ) : (
-                                  <span className="text-surface-400 text-xs">—</span>
+                                  <span className="text-ink-muted text-xs">—</span>
                                 )}
                               </td>
                               <td>
-                                <span className="text-surface-100 text-xs px-2 py-0.5 rounded-md bg-surface-600/40">
+                                <span className="text-ink text-xs px-2 py-0.5 rounded-md bg-subtle/40">
                                   {entry.paymentMethod}
                                 </span>
                               </td>
-                              <td className="text-surface-200 text-xs">{entry.referenceNumber || "—"}</td>
+                              <td className="text-ink-secondary text-xs">{entry.referenceNumber || "—"}</td>
                               <td
                                 className={`text-right font-semibold tabular-nums ${
-                                  entry.entryType === "Income" ? "text-emerald-400" : "text-red-400"
+                                  entry.entryType === "Income" ? "text-success-fg" : "text-danger-fg"
                                 }`}
                               >
                                 {formatCurrency(entry.amount)}
                               </td>
-                              <td className="text-surface-200 text-xs">{entry.notes || "—"}</td>
+                              <td className="text-ink-secondary text-xs">{entry.notes || "—"}</td>
                               <td>
                                 {entry.attachment ? (
                                   <a
                                     href={entry.attachment}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="btn-icon !p-1.5 text-brand-400"
+                                    className="btn-icon !p-1.5 text-forest"
                                     title="View attachment"
                                   >
                                     <Eye size={14} />
                                   </a>
                                 ) : (
-                                  <span className="text-surface-400 text-xs">—</span>
+                                  <span className="text-ink-muted text-xs">—</span>
                                 )}
                               </td>
                               <td>
                                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                   <button
                                     onClick={() => startEditEntry(entry)}
-                                    className="btn-icon !p-1.5 text-blue-400 hover:!text-blue-300"
+                                    className="btn-icon !p-1.5 text-info-fg hover:!text-info-fg"
                                     title="Edit"
                                     disabled={editingEntry !== null}
                                   >
@@ -594,7 +612,7 @@ export function BookTab({
                                   </button>
                                   <button
                                     onClick={() => deleteEntry(entry.id)}
-                                    className="btn-icon !p-1.5 text-red-400 hover:!text-red-300"
+                                    className="btn-icon !p-1.5 text-danger-fg hover:!text-danger-fg"
                                     title="Delete"
                                     disabled={editingEntry !== null}
                                   >
@@ -627,7 +645,7 @@ export function BookTab({
               doExport("selected", exportMenuTarget.date);
             }
           }}
-          className="w-full text-left px-3 py-1.5 text-xs rounded-lg text-surface-100 hover:bg-surface-600/60 transition-colors cursor-pointer"
+          className="w-full text-left px-3 py-1.5 text-xs rounded-lg text-ink hover:bg-subtle/60 transition-colors cursor-pointer"
         >
           Export to Excel
         </button>

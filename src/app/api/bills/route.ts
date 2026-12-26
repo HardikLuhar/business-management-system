@@ -3,30 +3,56 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/auditLog";
 import { calculateBillAmounts, computeBillDues, roundCurrency } from "@/lib/billCalculations";
 import { numberToWords } from "@/lib/amountInWords";
+import { resolveBusiness } from "@/lib/business";
+import { resolveClient } from "@/lib/clientMatching";
+import { requirePermission } from "@/lib/rbac";
+import { requireBusinessModule } from "@/lib/modules";
+import { resolveOptionalDocNumber } from "@/lib/optionalNumber";
 
-// GET all bills (with search, filter & payment summaries)
+// GET all bills for the active business (supports ?unlinkedOnly=true and ?allBusinesses=true)
 export async function GET(request: NextRequest) {
+  const perm = await requirePermission("read", request);
+  if (!perm.ok) return perm.response;
   try {
     const searchParams = request.nextUrl.searchParams;
     const search = searchParams.get("search") || "";
     const sortBy = searchParams.get("sortBy") || "createdAt";
     const sortDir = searchParams.get("sortDir") || "desc";
+    const unlinkedOnly = searchParams.get("unlinkedOnly") === "true";
+    const allBusinesses = searchParams.get("allBusinesses") === "true";
 
-    const where: Record<string, unknown> = {};
+    const where: Record<string, unknown> = {
+      deletedAt: null,
+    };
+
+    if (!allBusinesses) {
+      const business = await resolveBusiness(request);
+      if (!business) {
+        return NextResponse.json({ error: "Invalid business" }, { status: 400 });
+      }
+      const mod = await requireBusinessModule(request, business.id, "bills");
+      if (!mod.ok) return mod.response;
+      where.businessId = business.id;
+    }
+
+    if (unlinkedOnly) {
+      where.clientId = null;
+    }
 
     if (search) {
       where.OR = [
         { billNumber: { contains: search } },
         { customerName: { contains: search } },
+        { client: { name: { contains: search } } },
+        { client: { contact: { contains: search } } },
       ];
     }
 
     const bills = await prisma.bill.findMany({
-      where: {
-        ...where,
-        deletedAt: null,
-      },
+      where,
       include: {
+        client: { select: { id: true, name: true, contact: true, address: true } },
+        business: { select: { id: true, name: true, slug: true } },
         items: {
           orderBy: { orderIndex: "asc" },
         },
@@ -35,7 +61,7 @@ export async function GET(request: NextRequest) {
           orderBy: { paymentDate: "desc" },
         },
         quotation: {
-          select: { id: true, quotationNumber: true },
+          select: { id: true, quotationNumber: true, businessId: true },
         },
       },
       orderBy: { [sortBy]: sortDir },
@@ -56,19 +82,71 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST - create a new bill
-export async function POST(request: Request) {
+// POST - create a new bill (enforces customer link using phone rules + same-business quotation link)
+export async function POST(request: NextRequest) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const body = await request.json();
 
-    const billNumber = typeof body.billNumber === "string" ? body.billNumber.trim() : "";
-    if (!billNumber) {
-      return NextResponse.json({ error: "Bill number is required." }, { status: 400 });
-    }
+    const billNumber = resolveOptionalDocNumber(body.billNumber, "DRAFT");
 
     const customerName = typeof body.customerName === "string" ? body.customerName.trim() : "";
     if (!customerName) {
       return NextResponse.json({ error: "Customer name is required." }, { status: 400 });
+    }
+
+    const business = await resolveBusiness(request, body.businessId);
+    if (!business) {
+      return NextResponse.json({ error: "Invalid business" }, { status: 400 });
+    }
+    const mod = await requireBusinessModule(request, business.id, "bills");
+    if (!mod.ok) return mod.response;
+
+    let linkedQuotationId: number | null = body.quotationId ? Number(body.quotationId) : null;
+    if (linkedQuotationId !== null) {
+      if (!Number.isInteger(linkedQuotationId) || linkedQuotationId <= 0) {
+        return NextResponse.json({ error: "Invalid quotation ID" }, { status: 400 });
+      }
+      const quotation = await prisma.quotation.findUnique({
+        where: { id: linkedQuotationId },
+        select: { id: true, businessId: true, deletedAt: true },
+      });
+      if (!quotation || quotation.deletedAt) {
+        return NextResponse.json({ error: "Linked quotation not found." }, { status: 400 });
+      }
+      if (quotation.businessId !== business.id) {
+        return NextResponse.json(
+          { error: "A bill must belong to the same business as its linked quotation." },
+          { status: 400 }
+        );
+      }
+    } else {
+      linkedQuotationId = null;
+    }
+
+    let linkedFarmhouseEventId: number | null = body.farmhouseEventId
+      ? Number(body.farmhouseEventId)
+      : null;
+    if (linkedFarmhouseEventId !== null) {
+      if (!Number.isInteger(linkedFarmhouseEventId) || linkedFarmhouseEventId <= 0) {
+        return NextResponse.json({ error: "Invalid farmhouse event ID" }, { status: 400 });
+      }
+      const fhEv = await prisma.farmhouseEvent.findUnique({
+        where: { id: linkedFarmhouseEventId },
+        select: { id: true, deletedAt: true },
+      });
+      if (!fhEv || fhEv.deletedAt) {
+        return NextResponse.json({ error: "Linked farmhouse event not found." }, { status: 400 });
+      }
+      if (business.id !== 2) {
+        return NextResponse.json(
+          { error: "A farmhouse event can only be linked to a Farmhouse bill." },
+          { status: 400 }
+        );
+      }
+    } else {
+      linkedFarmhouseEventId = null;
     }
 
     const existingBill = await prisma.bill.findUnique({ where: { billNumber } });
@@ -76,6 +154,28 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "This bill number already exists. Please use a different number." },
         { status: 409 }
+      );
+    }
+
+    // Resolve or create customer using the exact same phone rules as quotations
+    const clientResult = await resolveClient({
+      clientId: body.clientId ? Number(body.clientId) : null,
+      name: customerName,
+      contact: typeof body.customerContact === "string" ? body.customerContact : "",
+      address: typeof body.customerAddress === "string" ? body.customerAddress : "",
+      resolution: body.clientResolution || null,
+      contextLabel: `${business.name} bill ${billNumber}`,
+    });
+
+    if (!clientResult.ok) {
+      return NextResponse.json(
+        {
+          error: clientResult.error,
+          code: clientResult.code,
+          existingClient: clientResult.existingClient,
+          incoming: clientResult.incoming,
+        },
+        { status: clientResult.status }
       );
     }
 
@@ -137,11 +237,14 @@ export async function POST(request: Request) {
 
     const bill = await prisma.bill.create({
       data: {
+        businessId: business.id,
+        clientId: clientResult.clientId,
         billNumber,
         billDate: body.billDate || "",
         customerName,
         customerAddress: body.customerAddress || "",
-        quotationId: body.quotationId ? Number(body.quotationId) : null,
+        quotationId: linkedQuotationId,
+        farmhouseEventId: linkedFarmhouseEventId,
         totalAmount: amounts.totalAmount,
         lessAdvance: amounts.lessAdvance,
         balanceAmount: amounts.balanceAmount,
@@ -157,6 +260,8 @@ export async function POST(request: Request) {
         },
       },
       include: {
+        client: { select: { id: true, name: true, contact: true, address: true } },
+        business: { select: { id: true, name: true, slug: true } },
         items: {
           orderBy: { orderIndex: "asc" },
         },
@@ -167,7 +272,7 @@ export async function POST(request: Request) {
       entityType: "Bill",
       entityId: bill.id,
       action: "CREATE",
-      description: `Bill ${bill.billNumber} created for ${bill.customerName} (₹${bill.finalAmount})`,
+      description: `Bill ${bill.billNumber} (${business.name}) created for ${bill.customerName} (₹${bill.finalAmount})`,
     });
 
     return NextResponse.json(bill, { status: 201 });

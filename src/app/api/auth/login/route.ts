@@ -20,18 +20,24 @@ export async function POST(request: NextRequest) {
     const username = typeof body.username === "string" ? body.username : "";
     const password = typeof body.password === "string" ? body.password : "";
 
-    const auth = await verifyLogin(username, password);
-    if (!auth) {
+    const result = await verifyLogin(username, password);
+    if (!result) {
       return NextResponse.json(
-        { error: "Invalid username or password" },
+        { error: "Invalid username or password, or account is disabled" },
         { status: 401 }
       );
     }
 
-    const token = createSessionToken(auth.username, auth.tokenVersion, auth.sessionSecret);
+    const token = createSessionToken(result.user, result.sessionSecret);
     const response = NextResponse.json({
       success: true,
-      username: auth.username,
+      username: result.user.username,
+      user: {
+        id: result.user.id,
+        username: result.user.username,
+        displayName: result.user.displayName || result.user.username,
+        role: result.user.role,
+      },
     });
 
     // Session cookie (no Max-Age/Expires) so login is required on each browser session

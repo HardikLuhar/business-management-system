@@ -1,12 +1,15 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/auditLog";
+import { requirePermission } from "@/lib/rbac";
 
-// DELETE - soft-delete a part payment
+// DELETE - soft-delete a part payment (Admin only)
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string; paymentId: string }> }
 ) {
+  const perm = await requirePermission("delete:any", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id, paymentId } = await params;
     const billId = parseInt(id, 10);

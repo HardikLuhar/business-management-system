@@ -2,14 +2,17 @@ import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/auditLog";
 import { computeBillDues, roundCurrency } from "@/lib/billCalculations";
+import { requirePermission } from "@/lib/rbac";
 
 const ALLOWED_METHODS = ["Cash", "UPI", "Bank", "Cheque"];
 
-// POST - record a part payment on a bill
+// POST - record a part payment on a bill (Admin/NormalUser)
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const billId = parseInt(id, 10);
@@ -29,6 +32,13 @@ export async function POST(
     });
     if (!bill || bill.deletedAt) {
       return NextResponse.json({ error: "Bill not found" }, { status: 404 });
+    }
+
+    if (body.businessId !== undefined && Number(body.businessId) !== bill.businessId) {
+      return NextResponse.json(
+        { error: "A payment must belong to the same business as its linked bill." },
+        { status: 400 }
+      );
     }
 
     const amount = roundCurrency(Number(body.amount));

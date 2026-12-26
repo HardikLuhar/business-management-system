@@ -1,8 +1,11 @@
 import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { requirePermission } from "@/lib/rbac";
 
-// GET company settings
-export async function GET() {
+// GET company settings (readable by all signed-in roles for branding/printing)
+export async function GET(request: NextRequest) {
+  const perm = await requirePermission("read", request);
+  if (!perm.ok) return perm.response;
   try {
     let settings = await prisma.companySettings.findFirst();
     if (!settings) {
@@ -30,8 +33,10 @@ export async function GET() {
   }
 }
 
-// PUT (update) company settings
-export async function PUT(request: Request) {
+// PUT (update) company settings (Admin only)
+export async function PUT(request: NextRequest) {
+  const perm = await requirePermission("settings:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const body = await request.json();
     const settings = await prisma.companySettings.upsert({

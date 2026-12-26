@@ -1,8 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { requirePermission } from "@/lib/rbac";
 
 // GET - fetch salary advances with optional employee and month filter
 export async function GET(request: NextRequest) {
+  const perm = await requirePermission("read", request);
+  if (!perm.ok) return perm.response;
   try {
     const searchParams = request.nextUrl.searchParams;
     const employeeId = searchParams.get("employeeId");
@@ -39,8 +42,10 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST - create a salary advance
+// POST - create a salary advance (Admin/NormalUser)
 export async function POST(request: NextRequest) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const body = await request.json();
 

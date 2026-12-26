@@ -1,8 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { requirePermission } from "@/lib/rbac";
+import { requireModule } from "@/lib/modules";
 
 // GET all categories (ordered) with sub-categories
 export async function GET() {
+  const perm = await requirePermission("read");
+  if (!perm.ok) return perm.response;
+  const mod = await requireModule("catering_menu");
+  if (!mod.ok) return mod.response;
   try {
     const categories = await prisma.category.findMany({
       orderBy: { orderIndex: "asc" },
@@ -22,8 +28,12 @@ export async function GET() {
   }
 }
 
-// POST - create a category
+// POST - create a category (Admin/NormalUser)
 export async function POST(request: Request) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
+  const mod = await requireModule("catering_menu");
+  if (!mod.ok) return mod.response;
   try {
     const body = await request.json();
     const maxOrder = await prisma.category.aggregate({ _max: { orderIndex: true } });
@@ -41,8 +51,12 @@ export async function POST(request: Request) {
   }
 }
 
-// PUT - reorder categories
+// PUT - reorder categories (Admin/NormalUser)
 export async function PUT(request: Request) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
+  const mod = await requireModule("catering_menu");
+  if (!mod.ok) return mod.response;
   try {
     const body = await request.json();
     // body.orders = [{ id: 1, orderIndex: 0 }, { id: 2, orderIndex: 1 }, ...]

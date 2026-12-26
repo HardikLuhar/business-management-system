@@ -1,11 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { requirePermission } from "@/lib/rbac";
 
-// PUT - update a salary advance
+// PUT - update a salary advance (Admin/NormalUser)
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const advanceId = parseInt(id);
@@ -54,11 +57,13 @@ export async function PUT(
   }
 }
 
-// DELETE - delete a salary advance
+// DELETE - delete a salary advance (Admin only)
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("delete:any", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const advanceId = parseInt(id);

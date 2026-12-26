@@ -6,6 +6,37 @@ datasource db {
   provider = "sqlite"
 }
 
+model AppConfig {
+  id                     Int      @id @default(1)
+  setupCompleted         Boolean  @default(false)
+  cateringEnabled        Boolean  @default(true)
+  farmhouseEnabled       Boolean  @default(false)
+  enabledModulesJson     String   @default("[]")
+  maxCateringEventsPerDay Int     @default(3)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+}
+
+model Business {
+  id              Int             @id @default(autoincrement())
+  slug            String          @unique
+  name            String
+  quotationPrefix String
+  billPrefix      String
+  isActive        Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  quotations      Quotation[]
+  cateringEvents  CateringEvent[]
+  bills           Bill[]
+  cashBookDays        CashBookDay[]
+  cashBookEntries     CashBookEntry[]
+  farmhouseProperties FarmhouseProperty[]
+  farmhouseQuotations FarmhouseQuotation[]
+  farmhouseEvents     FarmhouseEvent[]
+  securityDeposits    SecurityDeposit[]
+}
+
 model CompanySettings {
   id                Int      @id @default(1)
   companyName       String   @default("My Company")
@@ -70,14 +101,23 @@ model Client {
   name       String
   contact    String      @default("")
   altContact String?
+  email      String?
   address    String      @default("")
+  notes      String      @default("")
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
-  quotations Quotation[]
+  quotations          Quotation[]
+  cateringEvents      CateringEvent[]
+  farmhouseQuotations FarmhouseQuotation[]
+  farmhouseEvents     FarmhouseEvent[]
+  securityDeposits    SecurityDeposit[]
+  bills               Bill[]
 }
 
 model Quotation {
   id                Int             @id @default(autoincrement())
+  businessId        Int             @default(1)
+  business          Business        @relation(fields: [businessId], references: [id])
   quotationNumber   String          @unique
   quotationType     String          @default("Catering + Decoration")
   clientId          Int
@@ -101,6 +141,7 @@ model Quotation {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
   days              QuotationDay[]
+  cateringEvents    CateringEvent[]
   bills             Bill[]
   cashBookEntries   CashBookEntry[]
 }
@@ -151,15 +192,233 @@ model MenuTemplateItem {
   orderIndex Int          @default(0)
 }
 
+model CateringEvent {
+  id                Int                  @id @default(autoincrement())
+  businessId        Int                  @default(1)
+  business          Business             @relation(fields: [businessId], references: [id])
+  eventNumber       String               @unique
+  quotationId       Int?
+  quotation         Quotation?           @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  clientId          Int
+  client            Client               @relation(fields: [clientId], references: [id])
+  venue             String               @default("")
+  eventAddress      String               @default("")
+  eventType         String               @default("")
+  status            String               @default("Tentative") // Tentative, Confirmed, Completed, Cancelled
+  advanceAmount     Float                @default(0)
+  advanceDate       String               @default("")
+  advanceMethod     String               @default("Cash")
+  advanceRef        String               @default("")
+  decorationCharge  Float                @default(0)
+  liveCounterCharge Float                @default(0)
+  otherCharges      Float                @default(0)
+  otherChargesNote  String               @default("")
+  notes             String               @default("")
+  deletedAt         DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  days              CateringEventDay[]
+  bills             Bill[]
+}
+
+model CateringEventDay {
+  id              Int                    @id @default(autoincrement())
+  cateringEventId Int
+  cateringEvent   CateringEvent          @relation(fields: [cateringEventId], references: [id], onDelete: Cascade)
+  date            String                 // YYYY-MM-DD
+  sessions        CateringEventSession[]
+}
+
+model CateringEventSession {
+  id                 Int                 @id @default(autoincrement())
+  cateringEventDayId Int
+  cateringEventDay   CateringEventDay    @relation(fields: [cateringEventDayId], references: [id], onDelete: Cascade)
+  time               String
+  guests             Int                 @default(0)
+  ratePerPerson      Float               @default(0)
+  items              CateringEventItem[]
+}
+
+model CateringEventItem {
+  id                     Int                  @id @default(autoincrement())
+  cateringEventSessionId Int
+  cateringEventSession   CateringEventSession @relation(fields: [cateringEventSessionId], references: [id], onDelete: Cascade)
+  foodItemId             Int?
+  customName             String?
+  customCategoryName     String?
+  orderIndex             Int                  @default(0)
+}
+
+model FarmhouseProperty {
+  id           Int                   @id @default(autoincrement())
+  businessId   Int                   @default(2)
+  business     Business              @relation(fields: [businessId], references: [id])
+  name         String
+  address      String                @default("")
+  description  String                @default("")
+  capacity     Int                   @default(0)
+  pricePerDay  Float                 @default(0)
+  photosJson   String                @default("[]") // JSON array of { filename, url, caption }
+  isActive     Boolean               @default(true)
+  deletedAt    DateTime?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  facilities       PropertyFacility[]
+  blockedDates     PropertyBlockedDate[]
+  quotations       FarmhouseQuotation[]
+  events           FarmhouseEvent[]
+  securityDeposits SecurityDeposit[]
+}
+
+model PropertyFacility {
+  id               Int               @id @default(autoincrement())
+  propertyId       Int
+  property         FarmhouseProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name             String
+  isAvailable      Boolean           @default(true)
+  extraCharge      Float             @default(0)
+  underMaintenance Boolean           @default(false)
+  notes            String            @default("")
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([propertyId, name])
+}
+
+model PropertyBlockedDate {
+  id         Int               @id @default(autoincrement())
+  propertyId Int
+  property   FarmhouseProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  startDate  String            // YYYY-MM-DD (inclusive)
+  endDate    String            // YYYY-MM-DD (inclusive)
+  reason     String            @default("Maintenance")
+  notes      String            @default("")
+  deletedAt  DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+}
+
+model FarmhouseQuotation {
+  id               Int               @id @default(autoincrement())
+  businessId       Int               @default(2)
+  business         Business          @relation(fields: [businessId], references: [id])
+  quotationNumber  String            @unique
+  clientId         Int
+  client           Client            @relation(fields: [clientId], references: [id])
+  propertyId       Int
+  property         FarmhouseProperty @relation(fields: [propertyId], references: [id])
+  checkInDate      String            // YYYY-MM-DD
+  checkInTime      String            @default("12:00")
+  checkOutDate     String            // YYYY-MM-DD
+  checkOutTime     String            @default("10:00")
+  guests           Int               @default(0)
+  daysCount        Int               @default(1)
+  pricePerDay      Float             @default(0)
+  rentAmount       Float             @default(0)
+  facilitiesJson   String            @default("[]") // [{ name, charge }]
+  facilitiesAmount Float             @default(0)
+  discountAmount   Float             @default(0)
+  taxPercent       Float             @default(0)
+  taxAmount        Float             @default(0)
+  totalAmount      Float             @default(0)
+  terms            String            @default("")
+  notes            String            @default("")
+  status           String            @default("Draft") // Draft, Sent, Accepted, Rejected
+  deletedAt        DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  events           FarmhouseEvent[]
+}
+
+model FarmhouseEvent {
+  id                   Int                 @id @default(autoincrement())
+  businessId           Int                 @default(2)
+  business             Business            @relation(fields: [businessId], references: [id])
+  eventNumber          String              @unique
+  farmhouseQuotationId Int?
+  farmhouseQuotation   FarmhouseQuotation? @relation(fields: [farmhouseQuotationId], references: [id], onDelete: SetNull)
+  clientId             Int
+  client               Client              @relation(fields: [clientId], references: [id])
+  propertyId           Int
+  property             FarmhouseProperty   @relation(fields: [propertyId], references: [id])
+  checkInDate          String              // YYYY-MM-DD
+  checkInTime          String              @default("12:00")
+  checkOutDate         String              // YYYY-MM-DD
+  checkOutTime         String              @default("10:00")
+  guests               Int                 @default(0)
+  actualGuests         Int?
+  actualCheckInTime    String              @default("")
+  actualCheckOutTime   String              @default("")
+  daysCount            Int                 @default(1)
+  pricePerDay          Float               @default(0)
+  rentAmount           Float               @default(0)
+  facilitiesJson       String              @default("[]")
+  facilitiesAmount     Float               @default(0)
+  extraCharges         Float               @default(0)
+  extraChargesNote     String              @default("")
+  damageDeduction      Float               @default(0)
+  discountAmount       Float               @default(0)
+  taxPercent           Float               @default(0)
+  taxAmount            Float               @default(0)
+  totalAmount          Float               @default(0)
+  advanceAmount        Float               @default(0)
+  advanceDate          String              @default("")
+  advanceMethod        String              @default("Cash")
+  advanceRef           String              @default("")
+  status               String              @default("Tentative") // Tentative, Confirmed, Checked-in, Completed, Cancelled
+  terms                String              @default("")
+  notes                String              @default("")
+  deletedAt            DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  securityDeposits     SecurityDeposit[]
+  bills                Bill[]
+}
+
+model SecurityDeposit {
+  id               Int               @id @default(autoincrement())
+  businessId       Int               @default(2)
+  business         Business          @relation(fields: [businessId], references: [id])
+  farmhouseEventId Int
+  farmhouseEvent   FarmhouseEvent    @relation(fields: [farmhouseEventId], references: [id], onDelete: Cascade)
+  propertyId       Int
+  property         FarmhouseProperty @relation(fields: [propertyId], references: [id])
+  clientId         Int
+  client           Client            @relation(fields: [clientId], references: [id])
+  depositAmount    Float             @default(0)
+  receivedDate     String            @default("")
+  paymentMethod    String            @default("Cash")
+  referenceNumber  String            @default("")
+  deductionAmount  Float             @default(0)
+  deductionReason  String            @default("")
+  refundedAmount   Float             @default(0)
+  refundDate       String            @default("")
+  refundMethod     String            @default("")
+  refundRef        String            @default("")
+  status           String            @default("Held") // Held, Partially Refunded, Refunded, Forfeited
+  notes            String            @default("")
+  deletedAt        DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+}
+
 model Bill {
   id              Int           @id @default(autoincrement())
+  businessId      Int           @default(1)
+  business        Business      @relation(fields: [businessId], references: [id])
   billNumber      String        @unique
   billDate        String        // YYYY-MM-DD
+  clientId        Int?
+  client          Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
   customerName    String
   customerAddress String        @default("")
   quotationId     Int?
-  quotation       Quotation?    @relation(fields: [quotationId], references: [id], onDelete: SetNull)
-  totalAmount     Float         @default(0)
+  quotation       Quotation?     @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  cateringEventId  Int?
+  cateringEvent    CateringEvent?  @relation(fields: [cateringEventId], references: [id], onDelete: SetNull)
+  farmhouseEventId Int?
+  farmhouseEvent   FarmhouseEvent? @relation(fields: [farmhouseEventId], references: [id], onDelete: SetNull)
+  totalAmount     Float          @default(0)
   lessAdvance     Float         @default(0)
   balanceAmount   Float         @default(0)
   gstEnabled      Boolean       @default(false)
@@ -203,17 +462,23 @@ model BillItem {
 
 model CashBookDay {
   id           Int             @id @default(autoincrement())
-  date         String          @unique // format: YYYY-MM-DD
+  businessId   Int             @default(1)
+  business     Business        @relation(fields: [businessId], references: [id])
+  date         String          // format: YYYY-MM-DD
   totalIncome  Float           @default(0)
   totalExpense Float           @default(0)
   netAmount    Float           @default(0)
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   entries      CashBookEntry[]
+
+  @@unique([businessId, date])
 }
 
 model CashBookEntry {
   id              Int         @id @default(autoincrement())
+  businessId      Int         @default(1)
+  business        Business    @relation(fields: [businessId], references: [id])
   cashBookDayId   Int
   cashBookDay     CashBookDay @relation(fields: [cashBookDayId], references: [id], onDelete: Cascade)
   entryType       String      // "Income" or "Expense"
@@ -230,6 +495,18 @@ model CashBookEntry {
   updatedAt       DateTime    @updatedAt
 }
 
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  displayName  String   @default("")
+  passwordHash String
+  role         String   @default("NormalUser") // "Admin", "Owner", "NormalUser"
+  isActive     Boolean  @default(true)
+  tokenVersion Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 model AdminAuth {
   id            Int      @id @default(1)
   username      String   @default("admin")
@@ -242,17 +519,20 @@ model AdminAuth {
 
 model AuditLog {
   id          Int      @id @default(autoincrement())
-  entityType  String   // "Bill", "Quotation", "CashBookEntry", "Employee"
+  entityType  String   // "Bill", "Quotation", "CashBookEntry", "Employee", "Client", "User", ...
   entityId    Int      // ID of the record
   action      String   // "CREATE", "UPDATE", "DELETE", "RESTORE"
   changes     String   @default("{}") // JSON: { field: { old: ..., new: ... } }
   description String   @default("")   // Human-readable summary
+  userId      Int?
+  username    String?
   createdAt   DateTime @default(now())
 }
 
 model Employee {
   id            Int              @id @default(autoincrement())
   name          String
+  role          String           @default("") // Job role (e.g. Cook, Waiter, Manager, Caretaker) — NOT a login role
   mobile        String           @default("")
   address       String           @default("")
   joiningDate   String           @default("") // YYYY-MM-DD

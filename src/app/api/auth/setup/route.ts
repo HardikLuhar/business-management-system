@@ -11,23 +11,31 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const username = typeof body.username === "string" ? body.username.trim() : "admin";
     const password = typeof body.password === "string" ? body.password : "";
+    const displayName = typeof body.displayName === "string" ? body.displayName.trim() : username;
 
-    const auth = await setupAdmin(username, password);
-    const token = createSessionToken(auth.username, auth.tokenVersion, auth.sessionSecret);
+    const { user, sessionSecret } = await setupAdmin(username, password, displayName);
+    const token = createSessionToken(user, sessionSecret);
 
     await writeAuditLog({
-      entityType: "AdminAuth",
-      entityId: auth.id,
+      entityType: "User",
+      entityId: user.id,
       action: "CREATE",
-      description: `Initial admin account created (${auth.username})`,
+      description: `Initial Admin account created (${user.username})`,
+      userId: user.id,
+      username: user.username,
     });
 
     const response = NextResponse.json({
       success: true,
-      username: auth.username,
+      username: user.username,
+      user: {
+        id: user.id,
+        username: user.username,
+        displayName: user.displayName || user.username,
+        role: user.role,
+      },
     });
 
-    // Session cookie (no Max-Age/Expires) so login is required on each browser session
     response.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",

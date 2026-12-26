@@ -1,8 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createLocalBackup, applyRetentionPolicy } from "@/lib/backupService";
+import { requirePermission } from "@/lib/rbac";
 
-// POST - Create a manual backup
-export async function POST() {
+// POST - Create a manual backup (Admin only)
+export async function POST(request: NextRequest) {
+  const perm = await requirePermission("backup:manage", request);
+  if (!perm.ok) return perm.response;
   try {
     const result = await createLocalBackup("Manual");
 

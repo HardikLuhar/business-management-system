@@ -10,6 +10,7 @@ import {
 } from "./types";
 
 interface AddEntriesTabProps {
+  businessId: number;
   selectedDate: string;
   setSelectedDate: (date: string) => void;
   stagingRows: StagingRow[];
@@ -19,6 +20,7 @@ interface AddEntriesTabProps {
 }
 
 export function AddEntriesTab({
+  businessId,
   selectedDate,
   setSelectedDate,
   stagingRows,
@@ -106,6 +108,7 @@ export function AddEntriesTab({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          businessId,
           date: selectedDate,
           entries: validRows.map((r) => ({
             entryType: r.entryType,
@@ -151,7 +154,7 @@ export function AddEntriesTab({
 
       <div className="glass-card p-5 mb-6" style={{ transform: "none" }}>
         <label className="form-label flex items-center gap-2 mb-2">
-          <Calendar size={15} className="text-brand-400" />
+          <Calendar size={15} className="text-forest" />
           Select Date
         </label>
         <div className="flex items-center gap-4">
@@ -159,20 +162,20 @@ export function AddEntriesTab({
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="form-input !w-auto !rounded-lg !py-2.5 !bg-surface-800/60 cursor-pointer"
+            className="form-input !w-auto !rounded-lg !py-2.5 !bg-subtle/50 cursor-pointer"
           />
-          <span className="text-base font-medium text-white hidden sm:inline">
+          <span className="text-base font-medium text-ink hidden sm:inline">
             {formatDisplayDate(selectedDate)}
           </span>
         </div>
       </div>
 
       <div className="glass-card overflow-hidden mb-6" style={{ transform: "none" }}>
-        <div className="flex items-center justify-between p-4 border-b border-surface-500/20">
-          <h2 className="text-base font-semibold text-white flex items-center gap-2">
-            <FilePlus2 size={16} className="text-brand-400" />
+        <div className="flex items-center justify-between p-4 border-b border-line">
+          <h2 className="text-base font-semibold text-ink flex items-center gap-2">
+            <FilePlus2 size={16} className="text-forest" />
             New Entries
-            <span className="text-surface-200 text-sm font-normal ml-1">
+            <span className="text-ink-secondary text-sm font-normal ml-1">
               ({stagingRows.length} {stagingRows.length === 1 ? "row" : "rows"})
             </span>
           </h2>
@@ -199,8 +202,8 @@ export function AddEntriesTab({
             </thead>
             <tbody>
               {stagingRows.map((row, idx) => (
-                <tr key={row.tempId} className="bg-surface-700/10 animate-fade-in">
-                  <td className="text-surface-300 text-xs">{idx + 1}</td>
+                <tr key={row.tempId} className="bg-card/10 animate-fade-in">
+                  <td className="text-ink-muted text-xs">{idx + 1}</td>
                   <td>
                     <select
                       value={row.entryType}
@@ -278,13 +281,13 @@ export function AddEntriesTab({
                       className="btn-icon !p-1.5"
                       title={row.attachment ? "Replace file" : "Upload file"}
                     >
-                      <Paperclip size={14} className={row.attachment ? "text-emerald-400" : ""} />
+                      <Paperclip size={14} className={row.attachment ? "text-success-fg" : ""} />
                     </button>
                   </td>
                   <td>
                     <button
                       onClick={() => removeStagingRow(row.tempId)}
-                      className="btn-icon !p-1.5 text-surface-300 hover:!text-red-400"
+                      className="btn-icon !p-1.5 text-ink-muted hover:!text-danger-fg"
                       title="Remove row"
                     >
                       <Trash2 size={14} />
@@ -296,7 +299,7 @@ export function AddEntriesTab({
           </table>
         </div>
 
-        <div className="p-4 border-t border-surface-500/20">
+        <div className="p-4 border-t border-line">
           <button
             onClick={saveAllEntries}
             disabled={saving || !stagingHasContent}

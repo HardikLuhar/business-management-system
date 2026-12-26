@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/auditLog";
+import { requirePermission } from "@/lib/rbac";
 
 // Helper: recalculate totals for a CashBookDay (excluding soft-deleted entries)
 async function recalculateDayTotals(cashBookDayId: number) {
@@ -34,6 +35,8 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const entryId = parseInt(id);
@@ -80,7 +83,30 @@ export async function PUT(
       );
     }
 
-    // Update the entry
+    const nextQuotationId =
+      body.quotationId !== undefined
+        ? body.quotationId
+          ? Number(body.quotationId)
+          : null
+        : existing.quotationId;
+
+    if (nextQuotationId !== null) {
+      const q = await prisma.quotation.findUnique({
+        where: { id: nextQuotationId },
+        select: { id: true, businessId: true, deletedAt: true },
+      });
+      if (!q || q.deletedAt) {
+        return NextResponse.json({ error: "Linked quotation not found." }, { status: 400 });
+      }
+      if (q.businessId !== existing.businessId) {
+        return NextResponse.json(
+          { error: "Cash book entry must belong to the same business as its linked quotation." },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Update the entry (keeps businessId locked to existing.businessId)
     const entry = await prisma.cashBookEntry.update({
       where: { id: entryId },
       data: {
@@ -94,7 +120,7 @@ export async function PUT(
         amount: body.amount ?? existing.amount,
         notes: body.notes ?? existing.notes,
         attachment: body.attachment ?? existing.attachment,
-        quotationId: body.quotationId !== undefined ? (body.quotationId ? Number(body.quotationId) : null) : existing.quotationId,
+        quotationId: nextQuotationId,
       },
     });
 
@@ -119,11 +145,13 @@ export async function PUT(
   }
 }
 
-// DELETE - soft-delete a cash book entry
+// DELETE - soft-delete a cash book entry (Admin only)
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("delete:any", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const entryId = parseInt(id);

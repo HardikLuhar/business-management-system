@@ -15,6 +15,7 @@ import {
   FolderOpen,
 } from "lucide-react";
 import { useToast } from "@/components/Toast";
+import { PageHeader, Button, Input, EmptyState, Skeleton, useConfirm } from "@/components/ui";
 
 interface SubCategory {
   id: number;
@@ -40,10 +41,10 @@ export default function CategoriesPage() {
   const [editName, setEditName] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const { showToast } = useToast();
+  const confirm = useConfirm();
 
-  // Sub-category state
   const [expandedCatId, setExpandedCatId] = useState<number | null>(null);
-  const [showAddSub, setShowAddSub] = useState<number | null>(null); // categoryId
+  const [showAddSub, setShowAddSub] = useState<number | null>(null);
   const [newSubName, setNewSubName] = useState("");
   const [editingSubId, setEditingSubId] = useState<number | null>(null);
   const [editSubName, setEditSubName] = useState("");
@@ -52,7 +53,7 @@ export default function CategoriesPage() {
     try {
       const res = await fetch("/api/categories");
       const data = await res.json();
-      setCategories(data);
+      setCategories(Array.isArray(data) ? data : []);
     } catch {
       showToast("Failed to load categories", "error");
     }
@@ -65,7 +66,7 @@ export default function CategoriesPage() {
       .then((res) => res.json())
       .then((data) => {
         if (active) {
-          setCategories(data);
+          setCategories(Array.isArray(data) ? data : []);
           setLoading(false);
         }
       })
@@ -89,7 +90,7 @@ export default function CategoriesPage() {
         body: JSON.stringify({ name: newName.trim() }),
       });
       if (res.ok) {
-        showToast("Category added!");
+        showToast("Category added");
         setNewName("");
         setShowAdd(false);
         fetchCategories();
@@ -107,7 +108,7 @@ export default function CategoriesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, name: editName.trim() }),
       });
-      showToast("Category updated!");
+      showToast("Category updated");
       setEditingId(null);
       fetchCategories();
     } catch {
@@ -116,11 +117,16 @@ export default function CategoriesPage() {
   };
 
   const deleteCategory = async (id: number, name: string) => {
-    if (!confirm(`Delete category "${name}"? All sub-categories and food items in this category will also be deleted.`))
-      return;
+    const ok = await confirm({
+      title: "Delete category",
+      message: `Delete category "${name}"? All sub-categories and food items inside it will also be deleted.`,
+      confirmLabel: "Delete category",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       await fetch(`/api/categories/${id}`, { method: "DELETE" });
-      showToast("Category deleted!");
+      showToast("Category deleted");
       fetchCategories();
     } catch {
       showToast("Failed to delete category", "error");
@@ -132,8 +138,10 @@ export default function CategoriesPage() {
     const swapIndex = direction === "up" ? index - 1 : index + 1;
     if (swapIndex < 0 || swapIndex >= newCategories.length) return;
 
-    [newCategories[index], newCategories[swapIndex]] = [newCategories[swapIndex], newCategories[index]];
-
+    [newCategories[index], newCategories[swapIndex]] = [
+      newCategories[swapIndex],
+      newCategories[index],
+    ];
     const orders = newCategories.map((cat, i) => ({ id: cat.id, orderIndex: i }));
     setCategories(newCategories);
 
@@ -149,7 +157,6 @@ export default function CategoriesPage() {
     }
   };
 
-  // Sub-category CRUD
   const addSubCategory = async (categoryId: number) => {
     if (!newSubName.trim()) return;
     try {
@@ -159,7 +166,7 @@ export default function CategoriesPage() {
         body: JSON.stringify({ name: newSubName.trim(), categoryId }),
       });
       if (res.ok) {
-        showToast("Sub-category added!");
+        showToast("Sub-category added");
         setNewSubName("");
         setShowAddSub(null);
         fetchCategories();
@@ -177,7 +184,7 @@ export default function CategoriesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, name: editSubName.trim() }),
       });
-      showToast("Sub-category updated!");
+      showToast("Sub-category updated");
       setEditingSubId(null);
       fetchCategories();
     } catch {
@@ -186,18 +193,27 @@ export default function CategoriesPage() {
   };
 
   const deleteSubCategory = async (id: number, name: string) => {
-    if (!confirm(`Delete sub-category "${name}"? Food items will remain in the parent category.`))
-      return;
+    const ok = await confirm({
+      title: "Delete sub-category",
+      message: `Delete sub-category "${name}"? Food items will remain in the parent category.`,
+      confirmLabel: "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       await fetch(`/api/sub-categories/${id}`, { method: "DELETE" });
-      showToast("Sub-category deleted!");
+      showToast("Sub-category deleted");
       fetchCategories();
     } catch {
       showToast("Failed to delete sub-category", "error");
     }
   };
 
-  const moveSubCategory = async (categoryId: number, subIndex: number, direction: "up" | "down") => {
+  const moveSubCategory = async (
+    categoryId: number,
+    subIndex: number,
+    direction: "up" | "down"
+  ) => {
     const cat = categories.find((c) => c.id === categoryId);
     if (!cat) return;
     const subs = [...cat.subCategories];
@@ -207,7 +223,6 @@ export default function CategoriesPage() {
     [subs[subIndex], subs[swapIndex]] = [subs[swapIndex], subs[subIndex]];
     const orders = subs.map((s, i) => ({ id: s.id, orderIndex: i }));
 
-    // Optimistic update
     setCategories((prev) =>
       prev.map((c) => (c.id === categoryId ? { ...c, subCategories: subs } : c))
     );
@@ -224,290 +239,294 @@ export default function CategoriesPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="p-8 flex items-center justify-center h-full">
-        <div className="text-surface-200">Loading categories...</div>
-      </div>
-    );
-  }
-
   return (
-    <div className="p-8 pb-32 max-w-4xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-2 h-8 rounded-full bg-gradient-to-b from-amber-400 to-amber-600" />
-            <h1 className="text-2xl font-bold text-white">Categories</h1>
-          </div>
-          <p className="text-surface-200 ml-5 text-sm">
-            Organize your food items into categories and sub-categories
-          </p>
-        </div>
-        <button onClick={() => setShowAdd(true)} className="btn-primary">
-          <Plus size={16} />
-          Add Category
-        </button>
-      </div>
+    <div className="p-5 sm:p-6 lg:p-8 pb-24 max-w-4xl mx-auto space-y-5">
+      <PageHeader
+        title="Categories"
+        description="Organize your food items into ordered categories and sub-categories"
+        actions={
+          <Button variant="primary" size="sm" icon={<Plus size={15} />} onClick={() => setShowAdd(true)}>
+            Add Category
+          </Button>
+        }
+      />
 
-      {/* Add Category Inline */}
       {showAdd && (
-        <div className="glass-card p-4 mb-4 flex items-center gap-3 animate-slide-up">
-          <input
+        <div className="card p-3.5 flex items-center gap-2.5 animate-slide-up">
+          <Input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            className="form-input flex-1"
+            className="flex-1"
             placeholder="Category name (e.g. ગુજરાતી (Gujarati))"
             autoFocus
             onKeyDown={(e) => e.key === "Enter" && addCategory()}
           />
-          <button onClick={addCategory} className="btn-primary">
-            <Check size={16} />
+          <Button variant="primary" size="sm" icon={<Check size={14} />} onClick={addCategory}>
             Add
-          </button>
+          </Button>
           <button
+            type="button"
             onClick={() => {
               setShowAdd(false);
               setNewName("");
             }}
             className="btn-icon"
+            aria-label="Cancel"
           >
             <X size={16} />
           </button>
         </div>
       )}
 
-      {/* Categories List */}
-      {categories.length === 0 ? (
-        <div className="empty-state glass-card">
-          <Layers size={48} className="mx-auto mb-4 text-surface-300" />
-          <h3 className="text-lg font-semibold text-white mb-2">No categories yet</h3>
-          <p className="text-surface-200 text-sm">
-            Add your first category to start organizing food items
-          </p>
+      {loading ? (
+        <div className="card p-5 space-y-3">
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+        </div>
+      ) : categories.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={<Layers size={20} />}
+            title="No categories yet"
+            description="Add your first category to start organizing food items."
+            action={
+              <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setShowAdd(true)}>
+                Add Category
+              </Button>
+            }
+          />
         </div>
       ) : (
-        <div className="space-y-2">
-          {categories.map((cat, index) => (
-            <div key={cat.id} className="glass-card overflow-hidden">
-              {/* Category Row */}
-              <div className="p-4 flex items-center gap-4 group">
-                <GripVertical size={18} className="text-surface-400 cursor-grab" />
+        <div className="card overflow-hidden divide-y divide-line">
+          {categories.map((cat, index) => {
+            const expanded = expandedCatId === cat.id;
+            return (
+              <div key={cat.id}>
+                <div className="px-4 py-3 flex items-center gap-3 group hover:bg-subtle/35 transition-colors">
+                  <GripVertical size={16} className="text-ink-muted/60 shrink-0" />
 
-                {editingId === cat.id ? (
-                  <div className="flex-1 flex items-center gap-3">
-                    <input
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="form-input flex-1"
-                      autoFocus
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") updateCategory(cat.id);
-                        if (e.key === "Escape") setEditingId(null);
-                      }}
-                    />
-                    <button onClick={() => updateCategory(cat.id)} className="btn-icon text-green-400">
-                      <Check size={16} />
-                    </button>
-                    <button onClick={() => setEditingId(null)} className="btn-icon">
-                      <X size={16} />
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {/* Expand toggle */}
-                    <button
-                      onClick={() =>
-                        setExpandedCatId(expandedCatId === cat.id ? null : cat.id)
-                      }
-                      className="flex items-center gap-2 flex-1 text-left"
-                    >
-                      <ChevronRight
-                        size={16}
-                        className={`text-surface-300 transition-transform duration-200 ${
-                          expandedCatId === cat.id ? "rotate-90" : ""
-                        }`}
-                      />
-                      <div>
-                        <h3 className="text-white font-medium">{cat.name}</h3>
-                        <p className="text-surface-200 text-xs mt-0.5">
-                          {cat._count.foodItems} items
-                          {cat.subCategories.length > 0 && (
-                            <span className="ml-2 text-brand-400">
-                              • {cat.subCategories.length} sub-categories
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                    </button>
-
-                    {/* Reorder buttons */}
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        onClick={() => moveCategory(index, "up")}
-                        className="btn-icon"
-                        disabled={index === 0}
-                      >
-                        <ChevronUp size={14} />
-                      </button>
-                      <button
-                        onClick={() => moveCategory(index, "down")}
-                        className="btn-icon"
-                        disabled={index === categories.length - 1}
-                      >
-                        <ChevronDown size={14} />
-                      </button>
-                    </div>
-
-                    {/* Edit / Delete */}
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        onClick={() => {
-                          setEditingId(cat.id);
-                          setEditName(cat.name);
-                        }}
-                        className="btn-icon"
-                      >
-                        <Edit3 size={14} />
-                      </button>
-                      <button
-                        onClick={() => deleteCategory(cat.id, cat.name)}
-                        className="btn-icon text-red-400"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Expanded: Sub-Categories */}
-              {expandedCatId === cat.id && (
-                <div className="border-t border-white/5 bg-surface-800/30">
-                  {/* Sub-categories list */}
-                  {cat.subCategories.length > 0 ? (
-                    <div className="space-y-0">
-                      {cat.subCategories.map((sub, subIdx) => (
-                        <div
-                          key={sub.id}
-                          className="flex items-center gap-3 px-6 py-3 ml-8 border-b border-white/5 last:border-0 group/sub hover:bg-surface-700/30 transition-colors"
-                        >
-                          <FolderOpen size={14} className="text-amber-400/70 flex-shrink-0" />
-
-                          {editingSubId === sub.id ? (
-                            <div className="flex-1 flex items-center gap-2">
-                              <input
-                                value={editSubName}
-                                onChange={(e) => setEditSubName(e.target.value)}
-                                className="form-input flex-1 text-sm"
-                                autoFocus
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") updateSubCategory(sub.id);
-                                  if (e.key === "Escape") setEditingSubId(null);
-                                }}
-                              />
-                              <button onClick={() => updateSubCategory(sub.id)} className="btn-icon text-green-400">
-                                <Check size={14} />
-                              </button>
-                              <button onClick={() => setEditingSubId(null)} className="btn-icon">
-                                <X size={14} />
-                              </button>
-                            </div>
-                          ) : (
-                            <>
-                              <div className="flex-1 min-w-0">
-                                <span className="text-sm text-white/90">{sub.name}</span>
-                                <span className="text-xs text-surface-300 ml-2">
-                                  ({sub._count.foodItems} items)
-                                </span>
-                              </div>
-
-                              {/* Reorder sub */}
-                              <div className="flex items-center gap-0.5 opacity-0 group-hover/sub:opacity-100 transition-opacity">
-                                <button
-                                  onClick={() => moveSubCategory(cat.id, subIdx, "up")}
-                                  className="btn-icon !p-1"
-                                  disabled={subIdx === 0}
-                                >
-                                  <ChevronUp size={12} />
-                                </button>
-                                <button
-                                  onClick={() => moveSubCategory(cat.id, subIdx, "down")}
-                                  className="btn-icon !p-1"
-                                  disabled={subIdx === cat.subCategories.length - 1}
-                                >
-                                  <ChevronDown size={12} />
-                                </button>
-                              </div>
-
-                              {/* Edit / Delete sub */}
-                              <div className="flex items-center gap-0.5 opacity-0 group-hover/sub:opacity-100 transition-opacity">
-                                <button
-                                  onClick={() => {
-                                    setEditingSubId(sub.id);
-                                    setEditSubName(sub.name);
-                                  }}
-                                  className="btn-icon !p-1"
-                                >
-                                  <Edit3 size={12} />
-                                </button>
-                                <button
-                                  onClick={() => deleteSubCategory(sub.id, sub.name)}
-                                  className="btn-icon !p-1 text-red-400"
-                                >
-                                  <Trash2 size={12} />
-                                </button>
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="px-6 py-4 ml-8 text-surface-300 text-xs italic">
-                      No sub-categories yet
-                    </div>
-                  )}
-
-                  {/* Add sub-category */}
-                  {showAddSub === cat.id ? (
-                    <div className="px-6 py-3 ml-8 flex items-center gap-2 border-t border-white/5">
-                      <input
-                        value={newSubName}
-                        onChange={(e) => setNewSubName(e.target.value)}
-                        className="form-input flex-1 text-sm"
-                        placeholder="Sub-category name (e.g. ફ્રેશ જ્યુસ (Fresh Juice))"
+                  {editingId === cat.id ? (
+                    <div className="flex-1 flex items-center gap-2">
+                      <Input
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="flex-1 !py-1.5"
                         autoFocus
-                        onKeyDown={(e) => e.key === "Enter" && addSubCategory(cat.id)}
-                      />
-                      <button onClick={() => addSubCategory(cat.id)} className="btn-primary text-xs py-1.5 px-3">
-                        <Check size={14} />
-                        Add
-                      </button>
-                      <button
-                        onClick={() => {
-                          setShowAddSub(null);
-                          setNewSubName("");
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") updateCategory(cat.id);
+                          if (e.key === "Escape") setEditingId(null);
                         }}
-                        className="btn-icon"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateCategory(cat.id)}
+                        className="btn-icon text-success-fg hover:!bg-success-bg"
+                        aria-label="Save"
                       >
-                        <X size={14} />
+                        <Check size={16} />
+                      </button>
+                      <button type="button" onClick={() => setEditingId(null)} className="btn-icon" aria-label="Cancel">
+                        <X size={16} />
                       </button>
                     </div>
                   ) : (
-                    <button
-                      onClick={() => setShowAddSub(cat.id)}
-                      className="w-full px-6 py-3 ml-8 text-left text-xs text-brand-400 hover:text-brand-300 hover:bg-surface-700/30 transition-colors flex items-center gap-2 border-t border-white/5"
-                    >
-                      <Plus size={12} />
-                      Add Sub-Category
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedCatId(expanded ? null : cat.id)}
+                        className="flex items-center gap-2 flex-1 text-left min-w-0 cursor-pointer"
+                      >
+                        <ChevronRight
+                          size={16}
+                          className={`text-ink-muted shrink-0 transition-transform duration-150 ${
+                            expanded ? "rotate-90" : ""
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-medium text-ink truncate">{cat.name}</h3>
+                          <p className="text-xs text-ink-muted tabular-nums">
+                            {cat._count.foodItems} items
+                            {cat.subCategories.length > 0 && (
+                              <span> · {cat.subCategories.length} sub-categories</span>
+                            )}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => moveCategory(index, "up")}
+                          className="btn-icon !p-1.5"
+                          disabled={index === 0}
+                          aria-label="Move up"
+                        >
+                          <ChevronUp size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveCategory(index, "down")}
+                          className="btn-icon !p-1.5"
+                          disabled={index === categories.length - 1}
+                          aria-label="Move down"
+                        >
+                          <ChevronDown size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(cat.id);
+                            setEditName(cat.name);
+                          }}
+                          className="btn-icon !p-1.5"
+                          aria-label={`Edit ${cat.name}`}
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteCategory(cat.id, cat.name)}
+                          className="btn-icon !p-1.5 text-danger-fg hover:!bg-danger-bg"
+                          aria-label={`Delete ${cat.name}`}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </>
                   )}
                 </div>
-              )}
-            </div>
-          ))}
+
+                {expanded && (
+                  <div className="border-t border-line bg-sidebar/70">
+                    {cat.subCategories.length > 0 ? (
+                      <div className="divide-y divide-line">
+                        {cat.subCategories.map((sub, subIdx) => (
+                          <div
+                            key={sub.id}
+                            className="flex items-center gap-2.5 px-5 py-2.5 pl-12 hover:bg-subtle/50 transition-colors"
+                          >
+                            <FolderOpen size={14} className="text-sage shrink-0" />
+                            {editingSubId === sub.id ? (
+                              <div className="flex-1 flex items-center gap-2">
+                                <Input
+                                  value={editSubName}
+                                  onChange={(e) => setEditSubName(e.target.value)}
+                                  className="flex-1 !py-1 text-sm"
+                                  autoFocus
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") updateSubCategory(sub.id);
+                                    if (e.key === "Escape") setEditingSubId(null);
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => updateSubCategory(sub.id)}
+                                  className="btn-icon !p-1 text-success-fg hover:!bg-success-bg"
+                                >
+                                  <Check size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingSubId(null)}
+                                  className="btn-icon !p-1"
+                                >
+                                  <X size={14} />
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="flex-1 min-w-0">
+                                  <span className="text-sm text-ink">{sub.name}</span>
+                                  <span className="text-xs text-ink-muted ml-2 tabular-nums">
+                                    ({sub._count.foodItems} items)
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => moveSubCategory(cat.id, subIdx, "up")}
+                                    className="btn-icon !p-1"
+                                    disabled={subIdx === 0}
+                                  >
+                                    <ChevronUp size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => moveSubCategory(cat.id, subIdx, "down")}
+                                    className="btn-icon !p-1"
+                                    disabled={subIdx === cat.subCategories.length - 1}
+                                  >
+                                    <ChevronDown size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingSubId(sub.id);
+                                      setEditSubName(sub.name);
+                                    }}
+                                    className="btn-icon !p-1"
+                                  >
+                                    <Edit3 size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteSubCategory(sub.id, sub.name)}
+                                    className="btn-icon !p-1 text-danger-fg hover:!bg-danger-bg"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="px-5 py-3 pl-12 text-ink-muted text-xs">
+                        No sub-categories yet.
+                      </div>
+                    )}
+
+                    {showAddSub === cat.id ? (
+                      <div className="px-5 py-2.5 pl-12 flex items-center gap-2 border-t border-line">
+                        <Input
+                          value={newSubName}
+                          onChange={(e) => setNewSubName(e.target.value)}
+                          className="flex-1 !py-1.5 text-sm"
+                          placeholder="Sub-category name (e.g. ફ્રેશ જ્યુસ)"
+                          autoFocus
+                          onKeyDown={(e) => e.key === "Enter" && addSubCategory(cat.id)}
+                        />
+                        <Button variant="primary" size="sm" icon={<Check size={13} />} onClick={() => addSubCategory(cat.id)}>
+                          Add
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddSub(null);
+                            setNewSubName("");
+                          }}
+                          className="btn-icon"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowAddSub(cat.id)}
+                        className="w-full px-5 py-2.5 pl-12 text-left text-xs font-medium text-forest hover:bg-forest-soft/50 transition-colors flex items-center gap-1.5 border-t border-line cursor-pointer"
+                      >
+                        <Plus size={13} />
+                        Add Sub-Category
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

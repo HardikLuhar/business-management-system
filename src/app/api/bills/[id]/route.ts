@@ -3,17 +3,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog, computeChanges } from "@/lib/auditLog";
 import { calculateBillAmounts, computeBillDues, roundCurrency } from "@/lib/billCalculations";
 import { numberToWords } from "@/lib/amountInWords";
+import { resolveClient } from "@/lib/clientMatching";
+import { requirePermission } from "@/lib/rbac";
+import { resolveOptionalDocNumber } from "@/lib/optionalNumber";
 
-// GET single bill with payments
+// GET single bill with payments, client, and business
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("read", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const bill = await prisma.bill.findUnique({
       where: { id: parseInt(id) },
       include: {
+        client: { select: { id: true, name: true, contact: true, address: true } },
+        business: { select: { id: true, name: true, slug: true } },
         items: {
           orderBy: { orderIndex: "asc" },
         },
@@ -22,7 +29,25 @@ export async function GET(
           orderBy: { paymentDate: "desc" },
         },
         quotation: {
-          select: { id: true, quotationNumber: true },
+          select: { id: true, quotationNumber: true, businessId: true },
+        },
+        farmhouseEvent: {
+          select: {
+            id: true,
+            eventNumber: true,
+            checkInDate: true,
+            checkOutDate: true,
+            checkInTime: true,
+            checkOutTime: true,
+            guests: true,
+            actualGuests: true,
+            damageDeduction: true,
+            property: { select: { id: true, name: true, address: true } },
+            securityDeposits: {
+              where: { deletedAt: null },
+              orderBy: { id: "desc" },
+            },
+          },
         },
       },
     });
@@ -44,11 +69,13 @@ export async function GET(
   }
 }
 
-// PUT - update bill
+// PUT - update bill (keeps businessId locked, enforces same-business quotation link & client rules)
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const body = await request.json();
@@ -57,10 +84,8 @@ export async function PUT(
       return NextResponse.json({ error: "Invalid bill ID" }, { status: 400 });
     }
 
-    const billNumber = typeof body.billNumber === "string" ? body.billNumber.trim() : "";
-    if (!billNumber) {
-      return NextResponse.json({ error: "Bill number is required." }, { status: 400 });
-    }
+    const rawBillNumber = typeof body.billNumber === "string" ? body.billNumber.trim() : "";
+    const billNumber = rawBillNumber || resolveOptionalDocNumber(body.billNumber, "DRAFT");
 
     const customerName = typeof body.customerName === "string" ? body.customerName.trim() : "";
     if (!customerName) {
@@ -70,6 +95,7 @@ export async function PUT(
     const oldBill = await prisma.bill.findUnique({
       where: { id: billId },
       include: {
+        client: { select: { id: true, name: true, contact: true, address: true } },
         payments: {
           where: { deletedAt: null },
           select: { amount: true },
@@ -89,6 +115,75 @@ export async function PUT(
         { error: "This bill number already exists. Please use a different number." },
         { status: 409 }
       );
+    }
+
+    const nextQuotationId =
+      body.quotationId !== undefined
+        ? body.quotationId
+          ? Number(body.quotationId)
+          : null
+        : oldBill.quotationId;
+
+    if (nextQuotationId !== null) {
+      const quotation = await prisma.quotation.findUnique({
+        where: { id: nextQuotationId },
+        select: { id: true, businessId: true, deletedAt: true },
+      });
+      if (!quotation || quotation.deletedAt) {
+        return NextResponse.json({ error: "Linked quotation not found." }, { status: 400 });
+      }
+      if (quotation.businessId !== oldBill.businessId) {
+        return NextResponse.json(
+          { error: "A bill must belong to the same business as its linked quotation." },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Resolve customer if client fields/contact were supplied; allow old unlinked bills to remain unlinked if untouched
+    let nextClientId = oldBill.clientId;
+    const shouldResolveClient =
+      body.clientId !== undefined ||
+      (typeof body.customerContact === "string" && body.customerContact.trim() !== "") ||
+      Boolean(body.clientResolution);
+
+    if (shouldResolveClient) {
+      // Only run resolveClient when a clientId, non-empty phone, or explicit resolution was passed
+      if (
+        body.clientId !== null ||
+        (typeof body.customerContact === "string" && body.customerContact.trim() !== "") ||
+        Boolean(body.clientResolution)
+      ) {
+        const clientResult = await resolveClient({
+          clientId:
+            body.clientId !== undefined
+              ? body.clientId
+                ? Number(body.clientId)
+                : null
+              : oldBill.clientId,
+          name: customerName,
+          contact:
+            body.customerContact !== undefined
+              ? body.customerContact
+              : oldBill.client?.contact || "",
+          address: body.customerAddress || "",
+          resolution: body.clientResolution || null,
+          contextLabel: `editing Bill ${billNumber}`,
+        });
+
+        if (!clientResult.ok) {
+          return NextResponse.json(
+            {
+              error: clientResult.error,
+              code: clientResult.code,
+              existingClient: clientResult.existingClient,
+              incoming: clientResult.incoming,
+            },
+            { status: clientResult.status }
+          );
+        }
+        nextClientId = clientResult.clientId;
+      }
     }
 
     const isDirectTotal = Boolean(body.isDirectTotal);
@@ -169,16 +264,12 @@ export async function PUT(
     const bill = await prisma.bill.update({
       where: { id: billId },
       data: {
+        clientId: nextClientId,
         billNumber,
         billDate: body.billDate || "",
         customerName,
         customerAddress: body.customerAddress || "",
-        quotationId:
-          body.quotationId !== undefined
-            ? body.quotationId
-              ? Number(body.quotationId)
-              : null
-            : oldBill.quotationId,
+        quotationId: nextQuotationId,
         totalAmount: amounts.totalAmount,
         lessAdvance: amounts.lessAdvance,
         balanceAmount: amounts.balanceAmount,
@@ -194,6 +285,8 @@ export async function PUT(
         },
       },
       include: {
+        client: { select: { id: true, name: true, contact: true, address: true } },
+        business: { select: { id: true, name: true, slug: true } },
         items: {
           orderBy: { orderIndex: "asc" },
         },
@@ -207,7 +300,7 @@ export async function PUT(
     const changes = computeChanges(
       oldBill as unknown as Record<string, unknown>,
       bill as unknown as Record<string, unknown>,
-      ["billNumber", "customerName", "totalAmount", "finalAmount", "lessAdvance", "gstEnabled", "isDirectTotal"]
+      ["billNumber", "clientId", "customerName", "totalAmount", "finalAmount", "lessAdvance", "gstEnabled", "isDirectTotal"]
     );
     await writeAuditLog({
       entityType: "Bill",
@@ -242,11 +335,13 @@ export async function PUT(
   }
 }
 
-// DELETE bill (soft-delete)
+// DELETE bill (soft-delete, Admin only)
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const perm = await requirePermission("delete:any", request);
+  if (!perm.ok) return perm.response;
   try {
     const { id } = await params;
     const billId = parseInt(id);

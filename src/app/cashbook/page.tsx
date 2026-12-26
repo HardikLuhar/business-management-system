@@ -2,6 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { BookOpen, FilePlus2 } from "lucide-react";
+import { useBusiness } from "@/components/BusinessContext";
+import { useToast } from "@/components/Toast";
+import { PageHeader, Tabs } from "@/components/ui";
 import { AddEntriesTab } from "@/components/cashbook/AddEntriesTab";
 import { BookTab } from "@/components/cashbook/BookTab";
 import {
@@ -13,37 +16,44 @@ import {
 } from "@/components/cashbook/types";
 
 export default function CashBookPage() {
+  const { activeBusinessId, activeBusiness } = useBusiness();
+  const { showToast: globalToast } = useToast();
   const [activeTab, setActiveTab] = useState<CashBookTab>("add");
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(toDateStr(new Date()));
   const [stagingRows, setStagingRows] = useState<StagingRow[]>([createEmptyRow()]);
   const [quotations, setQuotations] = useState<QuotationOption[]>([]);
 
-  const showToast = useCallback((message: string, type: "success" | "error") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  }, []);
+  const showToast = useCallback(
+    (message: string, type: "success" | "error") => {
+      globalToast(message, type);
+    },
+    [globalToast]
+  );
 
   useEffect(() => {
     let active = true;
-    fetch("/api/quotations")
+    fetch(`/api/quotations?businessId=${activeBusinessId}`)
       .then((res) => (res.ok ? res.json() : []))
-      .then((data: { id: number; quotationNumber: string; eventType: string; client?: { name: string } }[]) => {
-        if (!active || !Array.isArray(data)) return;
-        setQuotations(
-          data.map((q) => ({
-            id: q.id,
-            quotationNumber: q.quotationNumber,
-            clientName: q.client?.name || "",
-            eventType: q.eventType || "",
-          }))
-        );
-      })
+      .then(
+        (
+          data: { id: number; quotationNumber: string; eventType: string; client?: { name: string } }[]
+        ) => {
+          if (!active || !Array.isArray(data)) return;
+          setQuotations(
+            data.map((q) => ({
+              id: q.id,
+              quotationNumber: q.quotationNumber,
+              clientName: q.client?.name || "",
+              eventType: q.eventType || "",
+            }))
+          );
+        }
+      )
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeBusinessId]);
 
   const addMoreToDate = (date: string) => {
     setSelectedDate(date);
@@ -52,59 +62,24 @@ export default function CashBookPage() {
   };
 
   return (
-    <div className="p-6 md:p-8 max-w-[1600px] mx-auto">
-      {toast && (
-        <div
-          className={`fixed top-6 right-6 z-50 toast ${
-            toast.type === "success" ? "toast-success" : "toast-error"
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
+    <div className="p-5 sm:p-6 lg:p-8 max-w-[1440px] mx-auto space-y-5">
+      <PageHeader
+        title="Cash Book"
+        description={`Daily income and expense entries${activeBusiness ? ` — ${activeBusiness.name}` : ""}`}
+      />
 
-      <div className="mb-8">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-2 h-8 rounded-full bg-gradient-to-b from-emerald-400 to-cyan-400" />
-          <h1 className="text-3xl font-bold text-white">
-            <span className="gradient-text">Cash Book</span>
-          </h1>
-        </div>
-        <p className="text-surface-200 ml-5 text-sm">
-          Daily income &amp; expense management
-        </p>
-      </div>
-
-      <div className="glass-card mb-6 overflow-hidden" style={{ transform: "none" }}>
-        <div className="flex">
-          <button
-            onClick={() => setActiveTab("add")}
-            className={`flex-1 flex items-center justify-center gap-2.5 py-4 px-6 text-sm font-semibold uppercase tracking-wider transition-all duration-300 border-b-2 ${
-              activeTab === "add"
-                ? "border-brand-500 text-brand-400 bg-brand-500/5"
-                : "border-transparent text-surface-200 hover:text-surface-100 hover:bg-surface-700/30"
-            }`}
-          >
-            <FilePlus2 size={18} />
-            Add Entries
-          </button>
-          <div className="w-px bg-surface-500/20" />
-          <button
-            onClick={() => setActiveTab("book")}
-            className={`flex-1 flex items-center justify-center gap-2.5 py-4 px-6 text-sm font-semibold uppercase tracking-wider transition-all duration-300 border-b-2 ${
-              activeTab === "book"
-                ? "border-brand-500 text-brand-400 bg-brand-500/5"
-                : "border-transparent text-surface-200 hover:text-surface-100 hover:bg-surface-700/30"
-            }`}
-          >
-            <BookOpen size={18} />
-            Book
-          </button>
-        </div>
-      </div>
+      <Tabs
+        active={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { key: "add", label: "Add Entries", icon: <FilePlus2 size={15} /> },
+          { key: "book", label: "Book", icon: <BookOpen size={15} /> },
+        ]}
+      />
 
       {activeTab === "add" ? (
         <AddEntriesTab
+          businessId={activeBusinessId}
           selectedDate={selectedDate}
           setSelectedDate={setSelectedDate}
           stagingRows={stagingRows}
@@ -114,6 +89,7 @@ export default function CashBookPage() {
         />
       ) : (
         <BookTab
+          businessId={activeBusinessId}
           quotations={quotations}
           onSwitchToAdd={() => setActiveTab("add")}
           onAddMoreToDate={addMoreToDate}

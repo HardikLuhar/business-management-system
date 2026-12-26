@@ -17,12 +17,14 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { Employee, formatCurrency, formatDisplayDate, toDateStr } from "./types";
+import { useConfirm } from "@/components/ui";
 
 interface EmployeesTabProps {
   showToast: (message: string, type: "success" | "error") => void;
 }
 
 export function EmployeesTab({ showToast }: EmployeesTabProps) {
+  const confirm = useConfirm();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -31,6 +33,7 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
   const [form, setForm] = useState({
     name: "",
+    role: "",
     mobile: "",
     address: "",
     joiningDate: toDateStr(new Date()),
@@ -81,6 +84,7 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
   const resetForm = () => {
     setForm({
       name: "",
+      role: "",
       mobile: "",
       address: "",
       joiningDate: toDateStr(new Date()),
@@ -104,6 +108,7 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
     try {
       const payload = {
         name: form.name.trim(),
+        role: form.role.trim(),
         mobile: form.mobile,
         address: form.address,
         joiningDate: form.joiningDate,
@@ -137,7 +142,13 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
   };
 
   const deleteEmployee = async (id: number) => {
-    if (!confirm("Delete this employee? This will also delete their attendance and advance records.")) return;
+    const ok = await confirm({
+      title: "Delete employee",
+      message: "Delete this employee? This will also delete their attendance and advance records.",
+      confirmLabel: "Delete employee",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/employees/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed");
@@ -152,6 +163,7 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
     setEditingEmp(emp);
     setForm({
       name: emp.name,
+      role: emp.role || "",
       mobile: emp.mobile,
       address: emp.address,
       joiningDate: emp.joiningDate,
@@ -167,7 +179,7 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-200" />
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-secondary" />
               <input
                 type="text"
                 value={search}
@@ -201,8 +213,8 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
       {showAddForm && (
         <div className="glass-card p-5 animate-fade-in" style={{ transform: "none" }}>
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <UserPlus size={16} className="text-brand-400" />
+            <h2 className="text-base font-semibold text-ink flex items-center gap-2">
+              <UserPlus size={16} className="text-forest" />
               {editingEmp ? "Edit Employee" : "Add New Employee"}
             </h2>
             <button onClick={resetForm} className="btn-icon !p-1.5">
@@ -212,7 +224,7 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="form-label flex items-center gap-1.5">
-                <Users size={13} className="text-brand-400" />
+                <Users size={13} className="text-forest" />
                 Name *
               </label>
               <input
@@ -223,8 +235,27 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
               />
             </div>
             <div>
+              <label className="form-label">Job Role (not login role)</label>
+              <input
+                list="employee-job-roles"
+                value={form.role}
+                onChange={(e) => setForm((p) => ({ ...p, role: e.target.value }))}
+                className="form-input !rounded-lg !py-2.5"
+                placeholder="e.g. Cook, Waiter, Caretaker"
+              />
+              <datalist id="employee-job-roles">
+                <option value="Cook" />
+                <option value="Waiter" />
+                <option value="Manager" />
+                <option value="Caretaker" />
+                <option value="Helper" />
+                <option value="Driver" />
+                <option value="Decorator" />
+              </datalist>
+            </div>
+            <div>
               <label className="form-label flex items-center gap-1.5">
-                <Phone size={13} className="text-brand-400" />
+                <Phone size={13} className="text-forest" />
                 Mobile
               </label>
               <input
@@ -236,7 +267,7 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
             </div>
             <div>
               <label className="form-label flex items-center gap-1.5">
-                <MapPin size={13} className="text-brand-400" />
+                <MapPin size={13} className="text-forest" />
                 Address
               </label>
               <input
@@ -248,7 +279,7 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
             </div>
             <div>
               <label className="form-label flex items-center gap-1.5">
-                <CalendarDays size={13} className="text-brand-400" />
+                <CalendarDays size={13} className="text-forest" />
                 Joining Date
               </label>
               <input
@@ -260,7 +291,7 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
             </div>
             <div>
               <label className="form-label flex items-center gap-1.5">
-                <IndianRupee size={13} className="text-brand-400" />
+                <IndianRupee size={13} className="text-forest" />
                 Monthly Salary (₹)
               </label>
               <input
@@ -294,55 +325,57 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
       )}
 
       <div className="glass-card overflow-hidden" style={{ transform: "none" }}>
-        <div className="flex items-center justify-between p-4 border-b border-surface-500/20">
-          <h2 className="text-base font-semibold text-white flex items-center gap-2">
-            <Users size={16} className="text-brand-400" />
+        <div className="flex items-center justify-between p-4 border-b border-line">
+          <h2 className="text-base font-semibold text-ink flex items-center gap-2">
+            <Users size={16} className="text-forest" />
             Employees
-            <span className="text-surface-200 text-sm font-normal ml-1">({employees.length})</span>
+            <span className="text-ink-secondary text-sm font-normal ml-1">({employees.length})</span>
           </h2>
         </div>
         {loading ? (
           <div className="p-12 text-center">
-            <Loader2 size={28} className="mx-auto mb-2 text-brand-400 animate-spin" />
-            <p className="text-surface-200 text-sm">Loading…</p>
+            <Loader2 size={28} className="mx-auto mb-2 text-forest animate-spin" />
+            <p className="text-ink-secondary text-sm">Loading…</p>
           </div>
         ) : employees.length === 0 ? (
           <div className="p-12 text-center">
-            <Users size={36} className="mx-auto mb-2 text-surface-300" />
-            <p className="text-surface-200 text-sm">No employees found</p>
+            <Users size={36} className="mx-auto mb-2 text-ink-muted" />
+            <p className="text-ink-secondary text-sm">No employees found</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="data-table min-w-[800px]">
               <thead>
                 <tr>
-                  <th style={{ width: "5%" }}>#</th>
-                  <th style={{ width: "20%" }}>Name</th>
+                  <th style={{ width: "4%" }}>#</th>
+                  <th style={{ width: "17%" }}>Name</th>
+                  <th style={{ width: "12%" }}>Job Role</th>
                   <th style={{ width: "12%" }}>Mobile</th>
-                  <th style={{ width: "18%" }}>Address</th>
+                  <th style={{ width: "17%" }}>Address</th>
                   <th style={{ width: "10%" }}>Joining</th>
-                  <th style={{ width: "12%" }}>Salary</th>
-                  <th style={{ width: "10%" }}>Status</th>
+                  <th style={{ width: "11%" }}>Salary</th>
+                  <th style={{ width: "9%" }}>Status</th>
                   <th style={{ width: "8%" }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {employees.map((emp, i) => (
                   <tr key={emp.id} className="group">
-                    <td className="text-surface-300 text-xs">{i + 1}</td>
+                    <td className="text-ink-muted text-xs">{i + 1}</td>
                     <td className="font-medium">{emp.name}</td>
-                    <td className="text-surface-200 text-xs">{emp.mobile || "—"}</td>
-                    <td className="text-surface-200 text-xs">{emp.address || "—"}</td>
-                    <td className="text-surface-200 text-xs">{formatDisplayDate(emp.joiningDate)}</td>
-                    <td className="text-right font-semibold tabular-nums text-emerald-400">
+                    <td className="text-ink-secondary text-xs">{emp.role || "—"}</td>
+                    <td className="text-ink-secondary text-xs">{emp.mobile || "—"}</td>
+                    <td className="text-ink-secondary text-xs">{emp.address || "—"}</td>
+                    <td className="text-ink-secondary text-xs">{formatDisplayDate(emp.joiningDate)}</td>
+                    <td className="text-right font-semibold tabular-nums text-success-fg">
                       {formatCurrency(emp.monthlySalary)}
                     </td>
                     <td>
                       <span
                         className={`badge text-xs ${
                           emp.status === "Active"
-                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                            : "bg-red-500/15 text-red-400 border border-red-500/30"
+                            ? "bg-success-bg text-success-fg border border-success-border"
+                            : "bg-danger-bg text-danger-fg border border-danger-border"
                         }`}
                       >
                         {emp.status}
@@ -352,14 +385,14 @@ export function EmployeesTab({ showToast }: EmployeesTabProps) {
                       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
                           onClick={() => startEdit(emp)}
-                          className="btn-icon !p-1.5 text-blue-400 hover:!text-blue-300"
+                          className="btn-icon !p-1.5 text-info-fg hover:!text-info-fg"
                           title="Edit"
                         >
                           <Pencil size={14} />
                         </button>
                         <button
                           onClick={() => deleteEmployee(emp.id)}
-                          className="btn-icon !p-1.5 text-red-400 hover:!text-red-300"
+                          className="btn-icon !p-1.5 text-danger-fg hover:!text-danger-fg"
                           title="Delete"
                         >
                           <Trash2 size={14} />

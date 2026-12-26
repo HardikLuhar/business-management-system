@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Calendar, FileDown, Loader2, BarChart3, ChevronDown } from "lucide-react";
 import { PortalDropdown } from "@/components/PortalDropdown";
+import { parseAttendanceStatusMap, summarizeAttendance } from "@/lib/attendance";
 import {
   AttendanceRow,
   SalaryAdvance,
@@ -45,19 +46,23 @@ export function SalaryTab({ showToast }: SalaryTabProps) {
           upadMap.set(u.employeeId, (upadMap.get(u.employeeId) || 0) + u.amount);
         }
         const rows: SalaryRow[] = attRows.map((att) => {
-          const absentCount = att.absentDays.length;
-          const presentDays = totalDays - absentCount;
+          const statusMap = parseAttendanceStatusMap(att.statusJson, att.absentDays);
+          const summary = summarizeAttendance(statusMap, totalDays);
           const perDaySalary = att.monthlySalary / totalDays;
-          const attendanceSalary = Math.round(perDaySalary * presentDays * 100) / 100;
+          const attendanceSalary = Math.round(perDaySalary * summary.paidDays * 100) / 100;
           const totalUpad = upadMap.get(att.employeeId) || 0;
           const finalPayable = Math.round((attendanceSalary - totalUpad) * 100) / 100;
 
           return {
             employeeId: att.employeeId,
             employeeName: att.employeeName,
+            employeeRole: att.employeeRole || "",
             monthlySalary: att.monthlySalary,
-            presentDays,
-            absentDays: absentCount,
+            presentDays: summary.presentDays,
+            absentDays: summary.absentDays,
+            halfDays: summary.halfDays,
+            leaveDays: summary.leaveDays,
+            paidDays: summary.paidDays,
             perDaySalary: Math.round(perDaySalary * 100) / 100,
             attendanceSalary,
             totalUpad,
@@ -93,8 +98,8 @@ export function SalaryTab({ showToast }: SalaryTabProps) {
     <div className="animate-fade-in space-y-6">
       <div className="glass-card p-4" style={{ transform: "none" }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Calendar size={16} className="text-brand-400" />
+          <div className="flex items-center gap-3 flex-wrap">
+            <Calendar size={16} className="text-forest" />
             <input
               type="month"
               value={salaryMonth}
@@ -104,7 +109,7 @@ export function SalaryTab({ showToast }: SalaryTabProps) {
               }}
               className="form-input !w-auto !rounded-lg !py-2 !text-sm cursor-pointer"
             />
-            <span className="text-base font-medium text-white hidden sm:inline">
+            <span className="text-base font-medium text-ink hidden sm:inline">
               {formatMonth(salaryMonth)} ({totalDays} days)
             </span>
           </div>
@@ -125,16 +130,16 @@ export function SalaryTab({ showToast }: SalaryTabProps) {
             >
               <button
                 onClick={() => doExport("salary_all")}
-                className="w-full text-left px-3 py-2 text-sm rounded-lg text-surface-100 hover:bg-surface-600/60 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-2 text-sm rounded-lg text-ink hover:bg-subtle/60 transition-colors cursor-pointer"
               >
                 All Employees
               </button>
-              <div className="border-t border-surface-500/30 my-1" />
+              <div className="border-t border-line my-1" />
               {salaryData.map((row) => (
                 <button
                   key={row.employeeId}
                   onClick={() => doExport("salary_single", row.employeeId)}
-                  className="w-full text-left px-3 py-2 text-sm rounded-lg text-surface-100 hover:bg-surface-600/60 transition-colors cursor-pointer"
+                  className="w-full text-left px-3 py-2 text-sm rounded-lg text-ink hover:bg-subtle/60 transition-colors cursor-pointer"
                 >
                   {row.employeeName}
                 </button>
@@ -142,53 +147,60 @@ export function SalaryTab({ showToast }: SalaryTabProps) {
             </PortalDropdown>
           </div>
         </div>
+        <p className="text-xs text-ink-muted mt-2">
+          Salary rule: Leave = paid · Half Day = 0.5 day paid · Absent = unpaid.
+        </p>
       </div>
 
       <div className="glass-card overflow-hidden" style={{ transform: "none" }}>
         {loading ? (
           <div className="p-12 text-center">
-            <Loader2 size={28} className="mx-auto mb-2 text-brand-400 animate-spin" />
-            <p className="text-surface-200 text-sm">Generating salary report…</p>
+            <Loader2 size={28} className="mx-auto mb-2 text-forest animate-spin" />
+            <p className="text-ink-secondary text-sm">Generating salary report…</p>
           </div>
         ) : salaryData.length === 0 ? (
           <div className="p-12 text-center">
-            <BarChart3 size={36} className="mx-auto mb-2 text-surface-300" />
-            <p className="text-surface-200 text-sm">No active employees found</p>
+            <BarChart3 size={36} className="mx-auto mb-2 text-ink-muted" />
+            <p className="text-ink-secondary text-sm">No active employees found</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="data-table min-w-[900px]">
+            <table className="data-table min-w-[1000px]">
               <thead>
                 <tr>
-                  <th style={{ width: "5%" }}>#</th>
-                  <th style={{ width: "18%" }}>Employee</th>
-                  <th style={{ width: "12%" }}>Monthly Salary</th>
-                  <th style={{ width: "8%" }}>Present</th>
-                  <th style={{ width: "8%" }}>Absent</th>
-                  <th style={{ width: "12%" }}>Per Day</th>
-                  <th style={{ width: "13%" }}>Att. Salary</th>
-                  <th style={{ width: "11%" }}>Total Upad</th>
-                  <th style={{ width: "13%" }}>Final Payable</th>
+                  <th>#</th>
+                  <th>Employee</th>
+                  <th>Role</th>
+                  <th className="text-right">Monthly Salary</th>
+                  <th className="text-center">P</th>
+                  <th className="text-center">A</th>
+                  <th className="text-center">HD</th>
+                  <th className="text-center">L</th>
+                  <th className="text-center">Paid</th>
+                  <th className="text-right">Att. Salary</th>
+                  <th className="text-right">Total Upad</th>
+                  <th className="text-right">Final Payable</th>
                 </tr>
               </thead>
               <tbody>
                 {salaryData.map((row, i) => (
                   <tr key={row.employeeId}>
-                    <td className="text-surface-300 text-xs">{i + 1}</td>
+                    <td className="text-ink-muted text-xs">{i + 1}</td>
                     <td className="font-medium">{row.employeeName}</td>
+                    <td className="text-ink-secondary text-xs">{row.employeeRole || "—"}</td>
                     <td className="text-right tabular-nums">{formatCurrency(row.monthlySalary)}</td>
-                    <td className="text-center font-semibold text-emerald-400">{row.presentDays}</td>
-                    <td className="text-center font-semibold text-red-400">{row.absentDays}</td>
-                    <td className="text-right tabular-nums text-surface-200 text-xs">
-                      {formatCurrency(row.perDaySalary)}
-                    </td>
+                    <td className="text-center font-semibold text-success-fg">{row.presentDays}</td>
+                    <td className="text-center font-semibold text-danger-fg">{row.absentDays}</td>
+                    <td className="text-center font-semibold text-warning-fg">{row.halfDays}</td>
+                    <td className="text-center font-semibold text-info-fg">{row.leaveDays}</td>
+                    <td className="text-center font-bold text-ink">{row.paidDays}</td>
                     <td className="text-right tabular-nums font-medium">{formatCurrency(row.attendanceSalary)}</td>
-                    <td className="text-right tabular-nums text-amber-400 font-medium">
+                    <td className="text-right tabular-nums text-warning-fg font-medium">
                       {row.totalUpad > 0 ? `- ${formatCurrency(row.totalUpad)}` : "—"}
                     </td>
                     <td
                       className={`text-right tabular-nums font-bold ${
-                        row.finalPayable >= 0 ? "text-emerald-400" : "text-red-400"
+                        row.finalPayable >= 0 ? "text-success-fg" : "text-danger-fg"
                       }`}
                     >
                       {formatCurrency(row.finalPayable)}
@@ -198,12 +210,12 @@ export function SalaryTab({ showToast }: SalaryTabProps) {
               </tbody>
             </table>
 
-            <div className="flex items-center justify-end p-4 border-t border-surface-500/20 bg-surface-800/40">
+            <div className="flex items-center justify-end p-4 border-t border-line bg-sidebar/60">
               <div className="text-right">
-                <span className="text-surface-200 text-sm mr-4">Grand Total Payable:</span>
+                <span className="text-ink-secondary text-sm mr-4">Grand Total Payable:</span>
                 <span
                   className={`text-xl font-bold tabular-nums ${
-                    grandTotalPayable >= 0 ? "text-emerald-400" : "text-red-400"
+                    grandTotalPayable >= 0 ? "text-success-fg" : "text-danger-fg"
                   }`}
                 >
                   {formatCurrency(grandTotalPayable)}

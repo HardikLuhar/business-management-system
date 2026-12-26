@@ -1,4 +1,3 @@
-
 "use client";
 
 // Adds Gujarati suggestions to every text box in the app. Add it once in layout.tsx.
@@ -11,15 +10,12 @@ type Bar = { field: Field; start: number; end: number; options: string[]; top: n
 const STORAGE_KEY = "gujaratiTyping";
 const CHANGE_EVENT = "gujarati-toggle";
 
-// The on/off choice is remembered on this computer
 function subscribe(callback: () => void) {
   window.addEventListener(CHANGE_EVENT, callback);
   return () => window.removeEventListener(CHANGE_EVENT, callback);
 }
 const isOn = () => localStorage.getItem(STORAGE_KEY) === "on";
 
-// Text boxes only: not numbers, dates, phone, email or passwords.
-// Put data-no-gujarati on any field that should be skipped.
 function isTextField(el: EventTarget | null): el is Field {
   if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return false;
   if (el.readOnly || el.disabled || el.hasAttribute("data-no-gujarati")) return false;
@@ -28,7 +24,6 @@ function isTextField(el: EventTarget | null): el is Field {
 
 function readBar(field: Field): Bar | null {
   const end = field.selectionStart ?? field.value.length;
-  // English words just before the cursor
   const match = field.value.slice(0, end).match(/[A-Za-z]+(?:[ \t]+[A-Za-z]+)*[ \t]*$/);
   if (!match) return null;
   const box = field.getBoundingClientRect();
@@ -73,7 +68,6 @@ export function GujaratiTyping() {
     if (!bar) return;
     const { field, start, end } = bar;
     const next = field.value.slice(0, start) + option + " " + field.value.slice(end);
-    // Set the value the way typing does, so React notices the change
     const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(field, next);
     field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -94,23 +88,27 @@ export function GujaratiTyping() {
       <button
         type="button"
         onClick={toggle}
-        className="fixed bottom-4 right-4 z-[10000] rounded-full bg-pink-600 text-white px-4 py-2 text-sm shadow-lg cursor-pointer"
+        aria-pressed={on}
+        className={`no-print fixed bottom-4 right-4 z-[90] rounded-full px-3.5 py-1.5 text-xs font-medium border shadow-[0_2px_10px_rgba(24,36,30,0.08)] cursor-pointer transition-colors ${
+          on
+            ? "bg-forest text-white border-forest hover:bg-forest-hover"
+            : "bg-card text-ink-secondary border-line-strong hover:bg-subtle hover:text-ink"
+        }`}
       >
         ગુજરાતી: {on ? "ON" : "OFF"}
       </button>
       {on && bar && bar.options.length > 0 && (
         <div
           style={{ position: "fixed", top: bar.top, left: bar.left, zIndex: 10000 }}
-          className="flex gap-1 rounded-lg border bg-white p-1 shadow-lg"
+          className="no-print flex gap-1 rounded-lg border border-line bg-card p-1 shadow-[0_8px_24px_rgba(24,36,30,0.12)]"
         >
           {bar.options.map((option) => (
             <button
               key={option}
               type="button"
-              // Keep the cursor in the text box while clicking
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(option)}
-              className="rounded px-2 py-1 text-sm text-gray-900 hover:bg-pink-100 cursor-pointer"
+              className="rounded-md px-2 py-1 text-sm text-ink hover:bg-forest-soft hover:text-forest cursor-pointer transition-colors"
             >
               {option}
             </button>

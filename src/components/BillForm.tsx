@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import {
   ArrowLeft,
   Save,
@@ -21,6 +21,19 @@ import { calculateBillAmounts, roundCurrency } from "@/lib/billCalculations";
 import { numberToWords } from "@/lib/amountInWords";
 import { downloadElementAsPdf, printElementById } from "@/lib/printAndPdf";
 import Link from "next/link";
+import { useBusiness } from "@/components/BusinessContext";
+import { useUnsavedChanges } from "@/components/UnsavedChangesContext";
+import {
+  CustomerConflictModal,
+  type CustomerConflictState,
+} from "@/components/CustomerConflictModal";
+
+interface ClientSuggestion {
+  id: number;
+  name: string;
+  contact: string;
+  address: string;
+}
 
 export interface BillItemRow {
   description: string;
@@ -46,14 +59,27 @@ const STEPS = [
 export function BillForm({ mode, billId, quotationId, fromConversion = false }: BillFormProps) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { activeBusinessId, activeBusiness } = useBusiness();
+  const { setDirty } = useUnsavedChanges();
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(mode === "edit" || Boolean(quotationId));
   const [saving, setSaving] = useState(false);
 
   const [billNumber, setBillNumber] = useState("");
   const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
+  const [selectedClientId, setSelectedClientId] = useState<number | null>(null);
   const [customerName, setCustomerName] = useState("");
+  const [customerContact, setCustomerContact] = useState("");
   const [customerAddress, setCustomerAddress] = useState("");
+  const [clientSuggestions, setClientSuggestions] = useState<ClientSuggestion[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [clientConflict, setClientConflict] = useState<CustomerConflictState | null>(null);
+
+  useEffect(() => {
+    const isDirty = Boolean(customerName.trim() || customerContact.trim() || customerAddress.trim());
+    setDirty("bill-form", !loading && isDirty);
+    return () => setDirty("bill-form", false);
+  }, [loading, customerName, customerContact, customerAddress, setDirty]);
   const [linkedQuotationId, setLinkedQuotationId] = useState<number | null>(
     quotationId ? parseInt(quotationId, 10) || null : null
   );
@@ -86,6 +112,8 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
           const bill = entity as {
             billNumber: string;
             billDate: string;
+            clientId?: number | null;
+            client?: { id: number; name: string; contact: string; address: string } | null;
             customerName: string;
             customerAddress: string;
             quotationId?: number | null;
@@ -99,7 +127,9 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
           };
           setBillNumber(bill.billNumber || "");
           setBillDate(bill.billDate || "");
+          setSelectedClientId(bill.clientId ?? bill.client?.id ?? null);
           setCustomerName(bill.customerName || "");
+          setCustomerContact(bill.client?.contact || "");
           setCustomerAddress(bill.customerAddress || "");
           setLinkedQuotationId(bill.quotationId ?? null);
           setLessAdvance(bill.lessAdvance || 0);
@@ -127,7 +157,8 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
             quotationType: string;
             isDirectTotal?: boolean;
             directTotal?: number;
-            client?: { name: string; address: string };
+            clientId?: number;
+            client?: { id: number; name: string; contact?: string; address: string };
             eventAddress?: string;
             venue?: string;
             decorationCharge?: number;
@@ -140,8 +171,10 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
               sessions: { time: string; guests: number; ratePerPerson: number }[];
             }[];
           };
-          setBillNumber(`INV-${q.quotationNumber || q.id}`);
+          setBillNumber("");
+          setSelectedClientId(q.client?.id ?? q.clientId ?? null);
           setCustomerName(q.client?.name || "");
+          setCustomerContact(q.client?.contact || "");
           setCustomerAddress(q.eventAddress || q.client?.address || q.venue || "");
           setLinkedQuotationId(q.id);
           if (q.isDirectTotal) {
@@ -221,6 +254,51 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
     };
   }, [mode, billId, quotationId, showToast]);
 
+  // Suggest next business-scoped bill number for new standalone bills
+  useEffect(() => {
+    if (mode !== "create" || quotationId) return;
+    let active = true;
+    fetch(`/api/businesses/next-number?type=bill&businessId=${activeBusinessId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.nextNumber) {
+          setBillNumber(data.nextNumber);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [mode, quotationId, activeBusinessId]);
+
+  const searchClients = useCallback(async (query: string) => {
+    if (!query || query.length < 2) {
+      setClientSuggestions([]);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/clients?search=${encodeURIComponent(query)}`);
+      const data = await res.json();
+      setClientSuggestions(Array.isArray(data) ? data : []);
+      setShowSuggestions(Array.isArray(data) && data.length > 0);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => searchClients(customerName), 300);
+    return () => clearTimeout(timer);
+  }, [customerName, searchClients]);
+
+  const selectClient = (client: ClientSuggestion) => {
+    setSelectedClientId(client.id);
+    setCustomerName(client.name);
+    setCustomerContact(client.contact || "");
+    setCustomerAddress(client.address || "");
+    setShowSuggestions(false);
+  };
+
   const itemsTotalAmount = items.reduce((sum, item) => sum + item.amount, 0);
   const rawTotalAmount = isDirectTotal ? directTotal : itemsTotalAmount;
   const {
@@ -272,12 +350,9 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
     setItems(newItems);
   };
 
-  const saveBill = async () => {
-    if (!billNumber.trim()) {
-      showToast("Bill number is required.", "error");
-      setStep(1);
-      return;
-    }
+  const saveBill = async (
+    clientResolution?: "use_existing" | "update_name" | "create_new"
+  ) => {
     if (!customerName.trim()) {
       showToast("Customer name is required.", "error");
       setStep(1);
@@ -309,10 +384,14 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
     setSaving(true);
     try {
       const payload = {
+        businessId: activeBusinessId,
+        clientId: selectedClientId,
         billNumber: billNumber.trim(),
         billDate,
         customerName: customerName.trim(),
+        customerContact: customerContact.trim(),
         customerAddress,
+        clientResolution,
         quotationId: linkedQuotationId,
         totalAmount,
         lessAdvance,
@@ -344,11 +423,22 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
       });
 
       if (res.ok) {
+        setDirty("bill-form", false);
+        setClientConflict(null);
         const saved = await res.json();
         showToast(mode === "edit" ? "Bill updated successfully!" : "Bill created successfully!");
         router.push(mode === "edit" ? `/bills/${billId}` : `/bills/${saved.id}`);
       } else {
         const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && data.code === "PHONE_NAME_CONFLICT") {
+          setClientConflict({
+            message: data.error,
+            existingClient: data.existingClient,
+            incoming: data.incoming,
+          });
+          setSaving(false);
+          return;
+        }
         const msg = data.error || "Failed to save bill";
         showToast(msg, "error");
         if (res.status === 409 || String(msg).toLowerCase().includes("bill number")) {
@@ -371,7 +461,7 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
   const generatePDF = async () => {
     try {
       await downloadElementAsPdf("bill-preview", `Bill-${billNumber || "draft"}.pdf`, 0.3);
-      showToast("PDF downloaded!");
+      showToast("Choose Save as PDF in the print dialog");
     } catch (e) {
       console.error(e);
       showToast("Failed to generate PDF", "error");
@@ -782,7 +872,7 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
   if (loading) {
     return (
       <div className="p-8 flex items-center justify-center h-full">
-        <div className="text-surface-200">Loading bill...</div>
+        <div className="text-ink-secondary">Loading bill...</div>
       </div>
     );
   }
@@ -795,16 +885,16 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
           <ArrowLeft size={18} />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="text-2xl font-bold text-ink">
             {mode === "edit" ? (
               <>
-                Edit Bill <span className="text-brand-400 font-mono">{billNumber}</span>
+                Edit Bill <span className="text-forest font-mono">{billNumber}</span>
               </>
             ) : (
               "Create New Bill"
             )}
           </h1>
-          <p className="text-surface-200 text-sm">
+          <p className="text-ink-secondary text-sm">
             {mode === "edit" ? "Update bill details and items" : "Generate a professional invoice"}
           </p>
         </div>
@@ -812,8 +902,8 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
 
       {/* Conversion reminder banner */}
       {fromConversion && (
-        <div className="mb-6 rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 flex items-center gap-3 text-amber-200 text-sm">
-          <AlertCircle size={18} className="text-amber-400 shrink-0" />
+        <div className="mb-6 rounded-xl bg-warning-bg border border-warning-border px-4 py-3 flex items-center gap-3 text-warning-fg text-sm">
+          <AlertCircle size={18} className="text-warning-fg shrink-0" />
           <span>
             Bill created from quotation. Please check <strong>GST settings</strong>, advance amount, and bill details before saving.
           </span>
@@ -832,10 +922,10 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                 onClick={() => setStep(s.id)}
                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   isActive
-                    ? "bg-brand-600/20 text-brand-400 border border-brand-500/30"
+                    ? "bg-forest-soft text-forest border border-[#cbd8ce]"
                     : isCompleted
-                    ? "bg-emerald-600/10 text-emerald-400 border border-emerald-500/20"
-                    : "bg-surface-700/50 text-surface-200 border border-surface-500/20"
+                    ? "bg-success-bg text-success-fg border border-success-border"
+                    : "bg-subtle/60 text-ink-secondary border border-line"
                 }`}
               >
                 <Icon size={16} />
@@ -844,7 +934,7 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
               {i < STEPS.length - 1 && (
                 <div
                   className={`w-8 h-0.5 ${
-                    isCompleted ? "bg-emerald-500/30" : "bg-surface-500/30"
+                    isCompleted ? "bg-success-border" : "bg-surface-500/30"
                   }`}
                 />
               )}
@@ -857,15 +947,13 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
       {step === 1 && (
         <div className="animate-fade-in space-y-6">
           <div className="glass-card p-6">
-            <h2 className="text-base font-semibold text-white mb-5 flex items-center gap-2">
-              <FileText size={18} className="text-brand-400" />
+            <h2 className="text-base font-semibold text-ink mb-5 flex items-center gap-2">
+              <FileText size={18} className="text-forest" />
               Bill Information
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <label className="form-label">
-                  Bill Number <span className="text-red-400">*</span>
-                </label>
+                <label className="form-label">Bill Number</label>
                 <input
                   className="form-input"
                   placeholder="Enter bill number"
@@ -886,24 +974,73 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
           </div>
 
           <div className="glass-card p-6">
-            <h2 className="text-base font-semibold text-white mb-5 flex items-center gap-2">
-              <User size={18} className="text-brand-400" />
+            <h2 className="text-base font-semibold text-ink mb-5 flex items-center gap-2">
+              <User size={18} className="text-forest" />
               Customer Information
             </h2>
-            <div className="grid grid-cols-1 gap-5">
-              <div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="relative">
                 <label className="form-label">
-                  Client Name <span className="text-red-400">*</span>
+                  Client Name <span className="text-danger-fg">*</span>
                 </label>
                 <input
                   className="form-input"
                   placeholder="Enter client name"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
+                  onFocus={() => clientSuggestions.length > 0 && setShowSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                 />
+                {selectedClientId ? (
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-success-fg">
+                    <span>Linked to customer #{selectedClientId}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedClientId(null)}
+                      className="text-ink-muted hover:text-ink underline"
+                    >
+                      Unlink / Create New
+                    </button>
+                  </div>
+                ) : (
+                  customerName.trim() && (
+                    <div className="mt-1 text-[11px] text-ink-muted">
+                      {customerContact.trim()
+                        ? `Will match by phone or create new (${activeBusiness?.name || "Catering"})`
+                        : "No phone entered — pick a suggestion or a new customer will be created"}
+                    </div>
+                  )
+                )}
+                {showSuggestions && (
+                  <div className="absolute z-10 top-full left-0 right-0 mt-1 bg-card border border-line-strong rounded-xl shadow-xl max-h-56 overflow-y-auto">
+                    {clientSuggestions.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => selectClient(c)}
+                        className="w-full text-left px-4 py-3 hover:bg-subtle transition-colors text-sm border-b border-line last:border-b-0"
+                      >
+                        <div className="font-medium text-ink">{c.name}</div>
+                        <div className="text-ink-secondary text-xs">{c.contact || "No phone"}</div>
+                        {c.address && (
+                          <div className="text-ink-muted text-xs truncate">{c.address}</div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div>
-                <label className="form-label">Client Address</label>
+                <label className="form-label">Contact Number (for customer matching)</label>
+                <input
+                  className="form-input"
+                  placeholder="Phone number"
+                  value={customerContact}
+                  onChange={(e) => setCustomerContact(e.target.value)}
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="form-label">Client Address (printed on bill)</label>
                 <textarea
                   className="form-textarea"
                   placeholder="Enter client address"
@@ -930,25 +1067,25 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
           <div className="glass-card p-6">
             <div className="flex items-center justify-between flex-wrap gap-3 mb-5">
               <div>
-                <h2 className="text-base font-semibold text-white flex items-center gap-2">
-                  <FileText size={18} className="text-brand-400" />
+                <h2 className="text-base font-semibold text-ink flex items-center gap-2">
+                  <FileText size={18} className="text-forest" />
                   Bill Items
                 </h2>
-                <p className="text-xs text-surface-300 mt-1">
+                <p className="text-xs text-ink-muted mt-1">
                   {isDirectTotal
                     ? "List all items without individual prices and enter a single direct total below."
                     : "Enter quantity and rate for each item."}
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                <div className="inline-flex rounded-xl bg-surface-800/80 p-1 border border-surface-500/20">
+                <div className="inline-flex rounded-xl bg-subtle/70 p-1 border border-line">
                   <button
                     type="button"
                     onClick={() => switchPricingMode(false)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                       !isDirectTotal
-                        ? "bg-brand-500 text-white"
-                        : "text-surface-200 hover:text-white"
+                        ? "bg-forest text-white"
+                        : "text-ink-secondary hover:text-ink"
                     }`}
                   >
                     Item-wise Pricing
@@ -958,8 +1095,8 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                     onClick={() => switchPricingMode(true)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                       isDirectTotal
-                        ? "bg-brand-500 text-white"
-                        : "text-surface-200 hover:text-white"
+                        ? "bg-forest text-white"
+                        : "text-ink-secondary hover:text-ink"
                     }`}
                   >
                     Direct Total Bill
@@ -991,7 +1128,7 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                 <tbody>
                   {items.map((item, i) => (
                     <tr key={i}>
-                      <td className="text-center text-surface-200">{i + 1}</td>
+                      <td className="text-center text-ink-secondary">{i + 1}</td>
                       <td>
                         <input
                           className="form-input"
@@ -1020,14 +1157,14 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                               onChange={(e) => updateItem(i, "rate", e.target.value)}
                             />
                           </td>
-                          <td className="text-right font-semibold text-white">
+                          <td className="text-right font-semibold text-ink">
                             ₹{item.amount.toLocaleString("en-IN")}
                           </td>
                         </>
                       )}
                       <td>
                         <button
-                          className="btn-icon text-red-400 hover:text-red-300"
+                          className="btn-icon text-danger-fg hover:text-danger-fg"
                           onClick={() => removeRow(i)}
                           disabled={items.length <= 1}
                         >
@@ -1040,7 +1177,7 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
               </table>
             </div>
 
-            <div className="flex justify-end mt-4 pt-4 border-t border-surface-500/20">
+            <div className="flex justify-end mt-4 pt-4 border-t border-line">
               {isDirectTotal ? (
                 <div className="w-full max-w-xs">
                   <label className="form-label text-right block">
@@ -1057,8 +1194,8 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                 </div>
               ) : (
                 <div className="text-right">
-                  <span className="text-surface-200 text-sm mr-4">Total Amount:</span>
-                  <span className="text-xl font-bold text-white">
+                  <span className="text-ink-secondary text-sm mr-4">Total Amount:</span>
+                  <span className="text-xl font-bold text-ink">
                     ₹{totalAmount.toLocaleString("en-IN")}
                   </span>
                 </div>
@@ -1083,8 +1220,8 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
       {step === 3 && (
         <div className="animate-fade-in space-y-6">
           <div className="glass-card p-6">
-            <h2 className="text-base font-semibold text-white mb-5 flex items-center gap-2">
-              <IndianRupee size={18} className="text-brand-400" />
+            <h2 className="text-base font-semibold text-ink mb-5 flex items-center gap-2">
+              <IndianRupee size={18} className="text-forest" />
               Amount Summary
             </h2>
 
@@ -1103,14 +1240,14 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                 </div>
               ) : (
                 <div className="flex justify-between items-center py-2">
-                  <span className="text-surface-100 font-medium">Total Amount</span>
-                  <span className="text-xl font-bold text-white">
+                  <span className="text-ink font-medium">Total Amount</span>
+                  <span className="text-xl font-bold text-ink">
                     ₹{totalAmount.toLocaleString("en-IN")}
                   </span>
                 </div>
               )}
 
-              <div className="pt-4 border-t border-surface-500/20">
+              <div className="pt-4 border-t border-line">
                 <label className="flex items-center gap-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1118,7 +1255,7 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                     onChange={(e) => setGstEnabled(e.target.checked)}
                     className="w-4 h-4 rounded accent-brand-500"
                   />
-                  <span className="text-surface-100 font-medium">Apply GST</span>
+                  <span className="text-ink font-medium">Apply GST</span>
                 </label>
               </div>
 
@@ -1137,17 +1274,17 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                     />
                   </div>
                   <div className="flex justify-between items-center py-1">
-                    <span className="text-surface-200 text-sm">GST Amount</span>
-                    <span className="text-white font-semibold">
+                    <span className="text-ink-secondary text-sm">GST Amount</span>
+                    <span className="text-ink font-semibold">
                       ₹{gstAmount.toLocaleString("en-IN")}
                     </span>
                   </div>
                 </div>
               )}
 
-              <div className="flex justify-between items-center py-2 border-t border-surface-500/20">
-                <span className="text-surface-100 font-semibold">Final Amount</span>
-                <span className="text-xl font-bold text-white">
+              <div className="flex justify-between items-center py-2 border-t border-line">
+                <span className="text-ink font-semibold">Final Amount</span>
+                <span className="text-xl font-bold text-ink">
                   ₹{finalAmount.toLocaleString("en-IN")}
                 </span>
               </div>
@@ -1164,18 +1301,18 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                 />
               </div>
 
-              <div className="flex justify-between items-center py-3 border-t-2 border-brand-500/30 mt-2">
-                <span className="text-white font-bold text-lg">
+              <div className="flex justify-between items-center py-3 border-t-2 border-[#cbd8ce] mt-2">
+                <span className="text-ink font-bold text-lg">
                   Balance Due
                 </span>
-                <span className="text-2xl font-bold text-brand-400">
+                <span className="text-2xl font-bold text-forest">
                   ₹{balanceAmount.toLocaleString("en-IN")}
                 </span>
               </div>
 
-              <div className="bg-surface-700/50 rounded-xl p-3 border border-surface-500/20">
-                <p className="text-xs text-surface-200 mb-1">Amount in Words</p>
-                <p className="text-sm text-white italic">{amountInWords}</p>
+              <div className="bg-subtle/60 rounded-xl p-3 border border-line">
+                <p className="text-xs text-ink-secondary mb-1">Amount in Words</p>
+                <p className="text-sm text-ink italic">{amountInWords}</p>
               </div>
             </div>
           </div>
@@ -1206,7 +1343,7 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                 <Printer size={16} />
                 Print
               </button>
-              <button className="btn-secondary" onClick={generatePDF}>
+              <button className="btn-secondary" onClick={generatePDF} title="Choose Save as PDF">
                 <FileText size={16} />
                 PDF
               </button>
@@ -1214,7 +1351,7 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
                 <FileType size={16} />
                 DOCX
               </button>
-              <button className="btn-primary" onClick={saveBill} disabled={saving}>
+              <button className="btn-primary" onClick={() => saveBill()} disabled={saving}>
                 <Save size={16} />
                 {saving ? "Saving..." : mode === "edit" ? "Update Bill" : "Save Bill"}
               </button>
@@ -1243,6 +1380,14 @@ export function BillForm({ mode, billId, quotationId, fromConversion = false }: 
             />
           </div>
         </div>
+      )}
+      {clientConflict && (
+        <CustomerConflictModal
+          conflict={clientConflict}
+          submitting={saving}
+          onResolve={(action) => saveBill(action)}
+          onCancel={() => setClientConflict(null)}
+        />
       )}
     </div>
   );

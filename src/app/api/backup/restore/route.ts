@@ -2,11 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { restoreBackup, validateBackup, getBackupDir } from "@/lib/backupService";
 import { prisma } from "@/lib/prisma";
 import { downloadBackupFromDrive } from "@/lib/googleDriveService";
+import { requirePermission } from "@/lib/rbac";
 import path from "path";
 import fs from "fs";
 
-// POST - Restore from a backup (by verified backupId in history OR uploaded .zip file)
+// POST - Restore from a backup (Admin only)
 export async function POST(request: NextRequest) {
+  const perm = await requirePermission("backup:restore", request);
+  if (!perm.ok) return perm.response;
   let tempUploadedZip: string | null = null;
 
   try {

@@ -1,21 +1,40 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { resolveClient } from "@/lib/clientMatching";
+import { resolveBusiness } from "@/lib/business";
+import { writeAuditLog } from "@/lib/auditLog";
+import { requirePermission } from "@/lib/rbac";
+import { requireBusinessModule } from "@/lib/modules";
+import { resolveOptionalDocNumber } from "@/lib/optionalNumber";
 
-// GET all quotations (with search & filter)
+// GET all quotations for the active business (with search & filter)
 export async function GET(request: NextRequest) {
+  const perm = await requirePermission("read", request);
+  if (!perm.ok) return perm.response;
   try {
+    const business = await resolveBusiness(request);
+    if (!business) {
+      return NextResponse.json({ error: "Invalid business" }, { status: 400 });
+    }
+    const mod = await requireBusinessModule(request, business.id, "quotations");
+    if (!mod.ok) return mod.response;
+
     const searchParams = request.nextUrl.searchParams;
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status") || "";
     const sortBy = searchParams.get("sortBy") || "createdAt";
     const sortDir = searchParams.get("sortDir") || "desc";
 
-    const where: Record<string, unknown> = {};
+    const where: Record<string, unknown> = {
+      businessId: business.id,
+      deletedAt: null,
+    };
 
     if (search) {
       where.OR = [
         { quotationNumber: { contains: search } },
         { client: { name: { contains: search } } },
+        { client: { contact: { contains: search } } },
         { venue: { contains: search } },
       ];
     }
@@ -25,12 +44,10 @@ export async function GET(request: NextRequest) {
     }
 
     const quotations = await prisma.quotation.findMany({
-      where: {
-        ...where,
-        deletedAt: null, // Only show active (non-deleted) quotations
-      },
+      where,
       include: {
         client: true,
+        business: { select: { id: true, name: true, slug: true } },
         days: {
           include: {
             sessions: {
@@ -50,52 +67,59 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST - create a new quotation
-export async function POST(request: Request) {
+// POST - create a new quotation using phone-based customer matching and active business number series
+export async function POST(request: NextRequest) {
+  const perm = await requirePermission("daily:write", request);
+  if (!perm.ok) return perm.response;
   try {
     const body = await request.json();
 
-    // Generate quotation number: TC-YYYYMMDD-NNN
-    const today = new Date();
-    const dateStr = today.toISOString().slice(0, 10).replace(/-/g, "");
-    const countToday = await prisma.quotation.count({
-      where: {
-        quotationNumber: { startsWith: `TC-${dateStr}` },
-      },
-    });
-    const quotationNumber = `TC-${dateStr}-${String(countToday + 1).padStart(3, "0")}`;
+    const business = await resolveBusiness(request, body.businessId);
+    if (!business) {
+      return NextResponse.json({ error: "Invalid business" }, { status: 400 });
+    }
+    const mod = await requireBusinessModule(request, business.id, "quotations");
+    if (!mod.ok) return mod.response;
 
-    // Find or create client
-    let clientId = body.clientId;
-    if (!clientId && body.clientName) {
-      const existingClient = await prisma.client.findFirst({
-        where: { name: body.clientName },
-      });
-      if (existingClient) {
-        clientId = existingClient.id;
-        // Update client info
-        await prisma.client.update({
-          where: { id: clientId },
-          data: {
-            contact: body.clientContact || existingClient.contact,
-            address: body.clientAddress || existingClient.address,
-          },
-        });
-      } else {
-        const newClient = await prisma.client.create({
-          data: {
-            name: body.clientName,
-            contact: body.clientContact || "",
-            address: body.clientAddress || "",
-          },
-        });
-        clientId = newClient.id;
-      }
+    // Resolve customer using strict phone normalisation and conflict protection
+    const clientResult = await resolveClient({
+      clientId: body.clientId ? Number(body.clientId) : null,
+      name: body.clientName || "",
+      contact: body.clientContact || "",
+      address: body.clientAddress || body.eventAddress || "",
+      resolution: body.clientResolution || null,
+      contextLabel: `${business.name} quotation`,
+    });
+
+    if (!clientResult.ok) {
+      return NextResponse.json(
+        {
+          error: clientResult.error,
+          code: clientResult.code,
+          existingClient: clientResult.existingClient,
+          incoming: clientResult.incoming,
+        },
+        { status: clientResult.status }
+      );
+    }
+
+    const clientId = clientResult.clientId;
+    const quotationNumber = resolveOptionalDocNumber(body.quotationNumber, "DRAFT-Q");
+    const existingQ = await prisma.quotation.findUnique({
+      where: { quotationNumber },
+      select: { id: true },
+    });
+    if (existingQ) {
+      return NextResponse.json(
+        { error: "This quotation number already exists. Please use a different number." },
+        { status: 409 }
+      );
     }
 
     // Create quotation with days and sessions (without items)
     const quotation = await prisma.quotation.create({
       data: {
+        businessId: business.id,
         quotationNumber,
         quotationType: body.quotationType || "Catering + Decoration",
         clientId,
@@ -104,7 +128,10 @@ export async function POST(request: Request) {
         eventType: body.eventType || "",
         notes: body.notes || "",
         decorationCharge: body.decorationCharge || 0,
-        decorationItems: typeof body.decorationItems === 'string' ? body.decorationItems : JSON.stringify(body.decorationItems || []),
+        decorationItems:
+          typeof body.decorationItems === "string"
+            ? body.decorationItems
+            : JSON.stringify(body.decorationItems || []),
         liveCounterCharge: body.liveCounterCharge || 0,
         otherCharges: body.otherCharges || 0,
         otherChargesNote: body.otherChargesNote || "",
@@ -115,19 +142,31 @@ export async function POST(request: Request) {
         directTotal: Number(body.directTotal) || 0,
         status: body.status || "Draft",
         days: {
-          create: (body.days || []).map((day: {
-            date: string;
-            sessions: { time: string; guests: number; ratePerPerson: number; items: { foodItemId?: number; customName?: string; customCategoryName?: string; orderIndex: number }[] }[];
-          }) => ({
-            date: day.date,
-            sessions: {
-              create: (day.sessions || []).map((session) => ({
-                time: session.time,
-                guests: session.guests || 0,
-                ratePerPerson: session.ratePerPerson || 0,
-              })),
-            },
-          })),
+          create: (body.days || []).map(
+            (day: {
+              date: string;
+              sessions: {
+                time: string;
+                guests: number;
+                ratePerPerson: number;
+                items: {
+                  foodItemId?: number;
+                  customName?: string;
+                  customCategoryName?: string;
+                  orderIndex: number;
+                }[];
+              }[];
+            }) => ({
+              date: day.date,
+              sessions: {
+                create: (day.sessions || []).map((session) => ({
+                  time: session.time,
+                  guests: session.guests || 0,
+                  ratePerPerson: session.ratePerPerson || 0,
+                })),
+              },
+            })
+          ),
         },
       },
       include: {
@@ -175,11 +214,19 @@ export async function POST(request: Request) {
       });
     }
 
+    await writeAuditLog({
+      entityType: "Quotation",
+      entityId: quotation.id,
+      action: "CREATE",
+      description: `Quotation ${quotation.quotationNumber} (${business.name}) created for ${clientResult.client.name}`,
+    });
+
     // Fetch the complete quotation with all relations
     const fullQuotation = await prisma.quotation.findUnique({
       where: { id: quotation.id },
       include: {
         client: true,
+        business: { select: { id: true, name: true, slug: true } },
         days: {
           include: {
             sessions: {

@@ -2,14 +2,10 @@
 
 import Link from "next/link";
 import {
-  Sparkles,
   FileText,
   UtensilsCrossed,
   Layers,
-  Settings,
-  ArrowRight,
-  TrendingUp,
-  TrendingDown,
+  ChevronRight,
   Receipt,
   Wallet,
   Shield,
@@ -19,9 +15,20 @@ import {
   HardDrive,
   CheckCircle2,
   CalendarDays,
-  AlertCircle,
+  CalendarCheck2,
+  CalendarOff,
+  Contact,
+  Home,
+  Plus,
+  Users,
+  BarChart3,
+  Settings,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useBusiness } from "@/components/BusinessContext";
+import { useAppConfig } from "@/components/AppConfigContext";
+import { useAuth } from "@/components/AuthContext";
+import { PageHeader, Badge } from "@/components/ui";
 
 interface Stats {
   totalQuotations: number;
@@ -48,6 +55,16 @@ interface BackupStatus {
   backupFrequency: string;
 }
 
+interface QuickAction {
+  href: string;
+  label: string;
+  description: string;
+  icon: typeof FileText;
+  moduleKey?: string;
+  reportsOnly?: boolean;
+  adminOnly?: boolean;
+}
+
 function formatCurrency(n: number): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -56,74 +73,130 @@ function formatCurrency(n: number): string {
   }).format(n);
 }
 
-const dashboardCards = [
-  {
-    href: "/quotations/new",
-    label: "Create New Quotation",
-    description: "Generate a professional quotation in minutes",
-    icon: Sparkles,
-    gradient: "from-brand-600 to-brand-400",
-    iconBg: "bg-brand-500/20",
-  },
-  {
-    href: "/calendar",
-    label: "Event Calendar",
-    description: "View booked event dates and guest counts",
-    icon: CalendarDays,
-    gradient: "from-violet-600 to-violet-400",
-    iconBg: "bg-violet-500/20",
-  },
+const CATERING_ACTIONS: QuickAction[] = [
   {
     href: "/quotations",
-    label: "Previous Quotations",
-    description: "View, search, convert to bill, and manage quotations",
+    label: "Quotations",
+    description: "Review, edit, print PDF, and convert catering quotes",
     icon: FileText,
-    gradient: "from-blue-600 to-blue-400",
-    iconBg: "bg-blue-500/20",
+    moduleKey: "catering_quotations",
   },
   {
-    href: "/bills/new",
-    label: "Create New Bill",
-    description: "Generate an invoice and track part payments",
+    href: "/catering-events",
+    label: "Catering Events",
+    description: "Track confirmed events, sessions, advances, and capacity",
+    icon: CalendarCheck2,
+    moduleKey: "catering_events",
+  },
+  {
+    href: "/bills",
+    label: "Bills",
+    description: "Issue invoices, record part payments, and track dues",
     icon: Receipt,
-    gradient: "from-cyan-600 to-cyan-400",
-    iconBg: "bg-cyan-500/20",
-  },
-  {
-    href: "/cashbook",
-    label: "Cash Book",
-    description: "Track daily income, expenses & event profit",
-    icon: Wallet,
-    gradient: "from-teal-600 to-teal-400",
-    iconBg: "bg-teal-500/20",
+    moduleKey: "catering_bills",
   },
   {
     href: "/food-items",
-    label: "Food Management",
-    description: "Manage your complete food item database",
+    label: "Food Items",
+    description: "Maintain dish catalog across categories",
     icon: UtensilsCrossed,
-    gradient: "from-emerald-600 to-emerald-400",
-    iconBg: "bg-emerald-500/20",
+    moduleKey: "catering_menu",
   },
   {
     href: "/categories",
     label: "Categories",
-    description: "Organize food items into categories",
+    description: "Organize menu sections and ordering",
     icon: Layers,
-    gradient: "from-amber-600 to-amber-400",
-    iconBg: "bg-amber-500/20",
+    moduleKey: "catering_menu",
   },
   {
-    href: "/settings",
-    label: "Company Settings",
-    description: "Update company info, backups & account security",
-    icon: Settings,
-    gradient: "from-purple-600 to-purple-400",
-    iconBg: "bg-purple-500/20",
+    href: "/calendar",
+    label: "Calendar",
+    description: "Unified schedule of events and blocked dates",
+    icon: CalendarDays,
+    moduleKey: "calendar",
+  },
+  {
+    href: "/clients",
+    label: "Customers",
+    description: "Shared directory, history, and duplicate checks",
+    icon: Contact,
+    moduleKey: "customers",
+  },
+  {
+    href: "/cashbook",
+    label: "Cash Book",
+    description: "Daily cash income, expenses, and net balance",
+    icon: Wallet,
+    moduleKey: "cashbook",
+  },
+];
+
+const FARMHOUSE_ACTIONS: QuickAction[] = [
+  {
+    href: "/farmhouse/quotations",
+    label: "Quotations",
+    description: "Prepare stay quotes with facilities and overlap checks",
+    icon: FileText,
+    moduleKey: "farmhouse_quotations",
+  },
+  {
+    href: "/farmhouse/events",
+    label: "Farmhouse Events",
+    description: "Manage bookings, check-in/out, and advances",
+    icon: CalendarCheck2,
+    moduleKey: "farmhouse_events",
+  },
+  {
+    href: "/farmhouse/bills",
+    label: "Bills",
+    description: "Create event or standalone invoices with deposits",
+    icon: Receipt,
+    moduleKey: "farmhouse_bills",
+  },
+  {
+    href: "/farmhouse/properties",
+    label: "Properties",
+    description: "Manage farmhouses, photos, pricing, and facilities",
+    icon: Home,
+    moduleKey: "farmhouse_properties",
+  },
+  {
+    href: "/farmhouse/availability",
+    label: "Availability",
+    description: "Block maintenance or personal dates per property",
+    icon: CalendarOff,
+    moduleKey: "farmhouse_availability",
+  },
+  {
+    href: "/farmhouse/deposits",
+    label: "Security Deposits",
+    description: "Separate refundable deposit ledger and settlements",
+    icon: Shield,
+    moduleKey: "farmhouse_deposits",
+  },
+  {
+    href: "/calendar",
+    label: "Calendar",
+    description: "Unified schedule of bookings and blocked dates",
+    icon: CalendarDays,
+    moduleKey: "calendar",
+  },
+  {
+    href: "/clients",
+    label: "Customers",
+    description: "Shared directory, history, and pending dues",
+    icon: Contact,
+    moduleKey: "customers",
   },
 ];
 
 export default function DashboardPage() {
+  const { activeBusinessId, activeBusiness } = useBusiness();
+  const { isModuleEnabled } = useAppConfig();
+  const { user, canManageSettings, canViewReports, canWrite } = useAuth();
+  const isFarmhouse = activeBusiness?.slug === "farmhouse";
+
   const [stats, setStats] = useState<Stats>({
     totalQuotations: 0,
     totalFoodItems: 0,
@@ -134,263 +207,344 @@ export default function DashboardPage() {
     pendingBillsCount: 0,
     cashBookToday: { totalIncome: 0, totalExpense: 0, netAmount: 0 },
   });
-  const [companyName, setCompanyName] = useState("Your Business");
+  const [companyName, setCompanyName] = useState("CatNess");
   const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null);
+  const [fhCounts, setFhCounts] = useState<{ properties: number; events: number }>({
+    properties: 0,
+    events: 0,
+  });
 
   useEffect(() => {
     let active = true;
-    fetch("/api/stats")
-      .then((res) => res.json())
+    fetch(`/api/stats?businessId=${activeBusinessId}`)
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active) setStats(data);
+        if (active && data) setStats(data);
       })
       .catch(() => {});
     fetch("/api/settings")
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active && data.companyName) setCompanyName(data.companyName);
+        if (active && data?.companyName) setCompanyName(data.companyName);
       })
       .catch(() => {});
     fetch("/api/backup/status")
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active) setBackupStatus(data);
+        if (active && data) setBackupStatus(data);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeBusinessId]);
+
+  useEffect(() => {
+    if (!isFarmhouse) return;
+    let active = true;
+    Promise.all([
+      fetch("/api/farmhouse/properties").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/farmhouse/events").then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([propData, evData]) => {
+        if (!active) return;
+        const propCount = Array.isArray(propData?.properties)
+          ? propData.properties.length
+          : Array.isArray(propData)
+          ? propData.length
+          : 0;
+        const evCount = Array.isArray(evData?.events)
+          ? evData.events.length
+          : Array.isArray(evData)
+          ? evData.length
+          : 0;
+        setFhCounts({ properties: propCount, events: evCount });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isFarmhouse]);
 
   const cb = stats.cashBookToday || { totalIncome: 0, totalExpense: 0, netAmount: 0 };
 
+  const metrics = isFarmhouse
+    ? [
+        { label: "Quotations", value: stats.totalQuotations, href: "/farmhouse/quotations" },
+        { label: "Farmhouse Events", value: fhCounts.events, href: "/farmhouse/events" },
+        { label: "Bills", value: stats.totalBills, href: "/farmhouse/bills" },
+        { label: "Properties", value: fhCounts.properties, href: "/farmhouse/properties" },
+      ]
+    : [
+        { label: "Quotations", value: stats.totalQuotations, href: "/quotations" },
+        { label: "Bills", value: stats.totalBills, href: "/bills" },
+        { label: "Food Items", value: stats.totalFoodItems, href: "/food-items" },
+        { label: "Customers", value: stats.totalClients, href: "/clients" },
+      ];
+
+  const baseActions = isFarmhouse ? FARMHOUSE_ACTIONS : CATERING_ACTIONS;
+  const visibleActions = baseActions.filter((a) => {
+    if (a.moduleKey && !isModuleEnabled(a.moduleKey)) return false;
+    if (a.adminOnly && user && !canManageSettings) return false;
+    if (a.reportsOnly && user && !canViewReports) return false;
+    return true;
+  });
+
+  const newQuotationHref = isFarmhouse ? "/farmhouse/quotations/new" : "/quotations/new";
+  const newBillHref = isFarmhouse ? "/farmhouse/bills/new" : "/bills/new";
+  const billsHref = isFarmhouse ? "/farmhouse/bills" : "/bills";
+  const showNewQuote = isFarmhouse
+    ? isModuleEnabled("farmhouse_quotations")
+    : isModuleEnabled("catering_quotations");
+  const showNewBill = isFarmhouse
+    ? isModuleEnabled("farmhouse_bills")
+    : isModuleEnabled("catering_bills");
+
   return (
-    <div className="p-8 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="mb-10">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-2 h-8 rounded-full bg-gradient-to-b from-brand-400 to-accent-400" />
-          <h1 className="text-3xl font-bold text-white">
-            Welcome to <span className="gradient-text">{companyName}</span>
-          </h1>
-        </div>
-        <p className="text-surface-200 ml-5 text-sm">
-          Your complete business management system
-        </p>
-      </div>
+    <div className="p-5 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
+      <PageHeader
+        title={companyName}
+        description={`Overview of your ${isFarmhouse ? "Farmhouse" : "Catering"} workspace operations`}
+        badge={
+          <Badge variant={isFarmhouse ? "farmhouse" : "catering"} dot>
+            {activeBusiness?.name || (isFarmhouse ? "Farmhouse" : "Catering")}
+          </Badge>
+        }
+        actions={
+          canWrite ? (
+            <>
+              {showNewBill && (
+                <Link href={newBillHref} className="btn-secondary btn-sm">
+                  <Receipt size={14} />
+                  New Bill
+                </Link>
+              )}
+              {showNewQuote && (
+                <Link href={newQuotationHref} className="btn-primary btn-sm">
+                  <Plus size={15} />
+                  New Quotation
+                </Link>
+              )}
+            </>
+          ) : undefined
+        }
+      />
 
-      {/* Stats Bar */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-        {[
-          { label: "Quotations", value: stats.totalQuotations, icon: FileText },
-          { label: "Bills", value: stats.totalBills, icon: Receipt },
-          { label: "Food Items", value: stats.totalFoodItems, icon: UtensilsCrossed },
-          { label: "Categories", value: stats.totalCategories, icon: Layers },
-          { label: "Clients", value: stats.totalClients, icon: TrendingUp },
-        ].map((stat) => (
-          <div key={stat.label} className="glass-card p-5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-surface-200 text-xs font-medium uppercase tracking-wider">
-                {stat.label}
+      {/* Compact 4-metric strip */}
+      <section aria-label="Workspace metrics" className="card overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4">
+          {metrics.map((m, idx) => (
+            <Link
+              key={m.label}
+              href={m.href}
+              className={`px-5 py-4 hover:bg-subtle/45 transition-colors flex flex-col justify-between ${
+                idx < 2 ? "border-b border-line lg:border-b-0" : ""
+              } ${idx % 2 === 1 ? "border-l border-line" : ""} ${
+                idx === 2 ? "lg:border-l lg:border-line" : ""
+              }`}
+            >
+              <span className="text-xs font-medium text-ink-muted">{m.label}</span>
+              <span className="text-2xl font-semibold text-ink tabular-nums mt-1.5 leading-tight">
+                {m.value}
               </span>
-              <stat.icon size={16} className="text-surface-300" />
-            </div>
-            <p className="text-2xl font-bold text-white">{stat.value}</p>
-          </div>
-        ))}
-      </div>
+            </Link>
+          ))}
+        </div>
+      </section>
 
-      {/* Pending Bill Dues + Overall Cash Book */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-10">
-        <Link href="/bills" className="block group">
-          <div className="glass-card p-5 h-full relative overflow-hidden transition-all duration-300 hover:border-amber-500/40" style={{ transform: "none" }}>
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-400" />
-            <div className="flex items-center gap-2 mb-4">
-              <AlertCircle size={18} className="text-amber-400" />
-              <h3 className="text-sm font-semibold text-white">Pending Bill Dues</h3>
-              <ArrowRight size={14} className="text-surface-300 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
-            </div>
-            <p className={`text-2xl font-bold tabular-nums ${stats.pendingDuesTotal > 0 ? "text-amber-400" : "text-emerald-400"}`}>
+      {/* Financial Snapshot */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <Link href={billsHref} className="card card-hover p-5 flex flex-col justify-between group">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-ink">Pending Bill Dues</span>
+            <ChevronRight
+              size={15}
+              className="text-ink-muted group-hover:text-forest group-hover:translate-x-0.5 transition-all"
+            />
+          </div>
+          <div className="mt-3">
+            <div
+              className={`text-2xl font-semibold tabular-nums ${
+                stats.pendingDuesTotal > 0 ? "text-warning-fg" : "text-success-fg"
+              }`}
+            >
               {formatCurrency(stats.pendingDuesTotal || 0)}
-            </p>
-            <p className="text-xs text-surface-200 mt-1">
+            </div>
+            <p className="text-xs text-ink-muted mt-1">
               {stats.pendingBillsCount > 0
-                ? `${stats.pendingBillsCount} ${stats.pendingBillsCount === 1 ? "bill" : "bills"} awaiting payment`
-                : "All bills are fully paid"}
+                ? `${stats.pendingBillsCount} ${
+                    stats.pendingBillsCount === 1 ? "bill" : "bills"
+                  } awaiting payment`
+                : "All active bills are settled"}
             </p>
           </div>
         </Link>
 
-        <Link href="/cashbook" className="block lg:col-span-2 group">
-          <div className="glass-card p-5 h-full relative overflow-hidden transition-all duration-300 hover:border-teal-500/40 hover:shadow-lg hover:shadow-teal-500/5" style={{ transform: "none" }}>
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400" />
-            <div className="flex items-center gap-2 mb-4">
-              <Wallet size={18} className="text-teal-400" />
-              <h3 className="text-sm font-semibold text-white">Overall Cash Book</h3>
-              <ArrowRight size={14} className="text-surface-300 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+        <Link
+          href="/cashbook"
+          className="card card-hover p-5 lg:col-span-2 flex flex-col justify-between group"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-ink">Overall Cash Book</span>
+            <span className="inline-flex items-center gap-1 text-xs text-ink-muted group-hover:text-forest transition-colors">
+              Open Cash Book <ChevronRight size={14} />
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-3.5 pt-3 border-t border-line">
+            <div>
+              <span className="text-xs text-ink-muted">Income</span>
+              <p className="text-lg font-semibold text-success-fg tabular-nums mt-0.5">
+                {formatCurrency(cb.totalIncome)}
+              </p>
             </div>
-            <div className="grid grid-cols-3 gap-6">
-              <div>
-                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
-                  <TrendingUp size={12} className="text-emerald-400" /> Income
-                </span>
-                <p className="text-xl font-bold text-emerald-400 mt-1 tabular-nums">
-                  {formatCurrency(cb.totalIncome)}
-                </p>
-              </div>
-              <div>
-                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
-                  <TrendingDown size={12} className="text-red-400" /> Expense
-                </span>
-                <p className="text-xl font-bold text-red-400 mt-1 tabular-nums">
-                  {formatCurrency(cb.totalExpense)}
-                </p>
-              </div>
-              <div>
-                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
-                  <Wallet size={12} className="text-brand-400" /> Net
-                </span>
-                <p className={`text-xl font-bold mt-1 tabular-nums ${cb.netAmount >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                  {formatCurrency(cb.netAmount)}
-                </p>
-              </div>
+            <div>
+              <span className="text-xs text-ink-muted">Expense</span>
+              <p className="text-lg font-semibold text-danger-fg tabular-nums mt-0.5">
+                {formatCurrency(cb.totalExpense)}
+              </p>
+            </div>
+            <div>
+              <span className="text-xs text-ink-muted">Net Balance</span>
+              <p
+                className={`text-lg font-semibold tabular-nums mt-0.5 ${
+                  cb.netAmount >= 0 ? "text-ink" : "text-danger-fg"
+                }`}
+              >
+                {formatCurrency(cb.netAmount)}
+              </p>
             </div>
           </div>
         </Link>
-      </div>
+      </section>
 
-      {/* Backup Status Widget */}
+      {/* Workspace Navigation List */}
+      <section className="card overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-ink">
+            {isFarmhouse ? "Farmhouse Modules" : "Catering Modules"}
+          </h2>
+          <div className="flex items-center gap-3 text-xs text-ink-muted">
+            {isModuleEnabled("employees") && (
+              <Link href="/employees" className="hover:text-forest inline-flex items-center gap-1">
+                <Users size={13} /> Employees
+              </Link>
+            )}
+            {canViewReports && isModuleEnabled("reports") && (
+              <Link href="/reports" className="hover:text-forest inline-flex items-center gap-1">
+                <BarChart3 size={13} /> Reports
+              </Link>
+            )}
+            {canManageSettings && (
+              <Link href="/settings" className="hover:text-forest inline-flex items-center gap-1">
+                <Settings size={13} /> Settings
+              </Link>
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 divide-y divide-line md:divide-y-0">
+          {visibleActions.map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`px-5 py-3.5 flex items-center gap-3.5 hover:bg-subtle/45 transition-colors group ${
+                  idx % 2 === 1 ? "md:border-l md:border-line" : ""
+                } ${idx >= 2 ? "md:border-t md:border-line" : ""}`}
+              >
+                <div
+                  className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                    isFarmhouse
+                      ? "bg-farmhouse-soft border-[#bddcd7] text-farmhouse"
+                      : "bg-forest-soft border-[#cbd8ce] text-forest"
+                  }`}
+                >
+                  <Icon size={16} strokeWidth={1.85} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-ink group-hover:text-forest transition-colors truncate">
+                    {item.label}
+                  </div>
+                  <div className="text-xs text-ink-muted truncate">{item.description}</div>
+                </div>
+                <ChevronRight
+                  size={15}
+                  className="text-ink-muted shrink-0 group-hover:text-forest group-hover:translate-x-0.5 transition-all"
+                />
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Compact Backup Status Strip */}
       {backupStatus && (
-        <Link href="/settings" className="block mb-10 group">
-          <div className="glass-card p-5 relative overflow-hidden transition-all duration-300 hover:border-brand-500/40 hover:shadow-lg hover:shadow-brand-500/5" style={{ transform: "none" }}>
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-500 via-purple-400 to-sky-400" />
-            <div className="flex items-center gap-2 mb-4">
-              <Shield size={18} className="text-brand-400" />
-              <h3 className="text-sm font-semibold text-white">Backup Status</h3>
-              <ArrowRight size={14} className="text-surface-300 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+        <Link
+          href="/settings"
+          className="card card-hover px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-medium text-ink">
+            <Shield size={16} className="text-forest shrink-0" />
+            <span>Backup Status</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+            <div className="flex items-center gap-1.5 text-ink-secondary">
+              <HardDrive size={13} className="text-ink-muted" />
+              <span>Local:</span>
+              {backupStatus.local ? (
+                <span className="inline-flex items-center gap-1 font-medium text-success-fg tabular-nums">
+                  <CheckCircle2 size={12} />
+                  {new Date(backupStatus.local.date).toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                  })}
+                </span>
+              ) : (
+                <span className="text-ink-muted">None</span>
+              )}
             </div>
-            <div className="grid grid-cols-3 gap-6">
-              <div>
-                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
-                  <HardDrive size={12} className="text-green-400" /> Local Backup
-                </span>
-                {backupStatus.local ? (
-                  <div className="mt-1">
-                    <div className="flex items-center gap-1.5">
-                      <CheckCircle2 size={14} className="text-green-400" />
-                      <span className="text-green-400 font-semibold text-sm">Success</span>
-                    </div>
-                    <p className="text-surface-200 text-xs mt-0.5">
-                      {new Date(backupStatus.local.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
-                      {" · "}
-                      {new Date(backupStatus.local.date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-surface-300 text-sm mt-1">No backup</p>
-                )}
-              </div>
 
-              <div>
-                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
-                  <Cloud size={12} className="text-sky-400" /> Cloud Backup
+            <div className="flex items-center gap-1.5 text-ink-secondary">
+              <Cloud size={13} className="text-ink-muted" />
+              <span>Cloud:</span>
+              {!backupStatus.cloudEnabled ? (
+                <span className="text-ink-muted">Off</span>
+              ) : !backupStatus.googleConnected ? (
+                <span className="inline-flex items-center gap-1 text-ink-muted">
+                  <CloudOff size={12} /> Not connected
                 </span>
-                {!backupStatus.cloudEnabled ? (
-                  <p className="text-surface-300 text-sm mt-1">Not enabled</p>
-                ) : !backupStatus.googleConnected ? (
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <CloudOff size={14} className="text-surface-300" />
-                    <span className="text-surface-300 text-sm">Not connected</span>
-                  </div>
-                ) : backupStatus.cloud ? (
-                  <div className="mt-1">
-                    <div className="flex items-center gap-1.5">
-                      <CheckCircle2 size={14} className="text-sky-400" />
-                      <span className="text-sky-400 font-semibold text-sm">Uploaded</span>
-                    </div>
-                    <p className="text-surface-200 text-xs mt-0.5">
-                      {new Date(backupStatus.cloud.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
-                      {" · "}
-                      {new Date(backupStatus.cloud.date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}
-                    </p>
-                  </div>
-                ) : backupStatus.pendingUploads > 0 ? (
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <CloudUpload size={14} className="text-amber-400" />
-                    <span className="text-amber-400 font-semibold text-sm">{backupStatus.pendingUploads} Pending</span>
-                  </div>
-                ) : (
-                  <p className="text-surface-300 text-sm mt-1">No uploads</p>
-                )}
-              </div>
+              ) : backupStatus.cloud ? (
+                <span className="inline-flex items-center gap-1 font-medium text-info-fg tabular-nums">
+                  <CheckCircle2 size={12} />
+                  {new Date(backupStatus.cloud.date).toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                  })}
+                </span>
+              ) : backupStatus.pendingUploads > 0 ? (
+                <span className="inline-flex items-center gap-1 font-medium text-warning-fg tabular-nums">
+                  <CloudUpload size={12} /> {backupStatus.pendingUploads} pending
+                </span>
+              ) : (
+                <span className="text-ink-muted">No uploads</span>
+              )}
+            </div>
 
-              <div>
-                <span className="text-xs text-surface-200 uppercase tracking-wider flex items-center gap-1.5">
-                  <Shield size={12} className="text-brand-400" /> Next Backup
-                </span>
-                {backupStatus.nextBackup ? (
-                  <div className="mt-1">
-                    <p className="text-white font-semibold text-sm">
-                      {new Date(backupStatus.nextBackup).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
-                    </p>
-                    <p className="text-surface-200 text-xs mt-0.5">
-                      {new Date(backupStatus.nextBackup).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })}
-                      {" · "}{backupStatus.backupFrequency}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-surface-300 text-sm mt-1">Manual only</p>
-                )}
-              </div>
+            <div className="flex items-center gap-1.5 text-ink-secondary">
+              <span>Next:</span>
+              <span className="font-medium text-ink tabular-nums">
+                {backupStatus.nextBackup
+                  ? `${new Date(backupStatus.nextBackup).toLocaleDateString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                    })} · ${backupStatus.backupFrequency}`
+                  : "Manual"}
+              </span>
             </div>
           </div>
         </Link>
       )}
-
-      {/* Main Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {dashboardCards.map((card, i) => (
-          <Link key={card.href} href={card.href} className="block group">
-            <div
-              className="dashboard-card h-full"
-              style={{ animationDelay: `${i * 80}ms` }}
-            >
-              <div className={`w-14 h-14 rounded-2xl ${card.iconBg} flex items-center justify-center mb-5`}>
-                <card.icon
-                  size={26}
-                  className={`bg-gradient-to-r ${card.gradient} bg-clip-text`}
-                  style={{
-                    color: card.gradient.includes("brand")
-                      ? "#f472b6"
-                      : card.gradient.includes("violet")
-                      ? "#a78bfa"
-                      : card.gradient.includes("blue")
-                      ? "#60a5fa"
-                      : card.gradient.includes("emerald")
-                      ? "#34d399"
-                      : card.gradient.includes("amber")
-                      ? "#fbbf24"
-                      : card.gradient.includes("cyan")
-                      ? "#22d3ee"
-                      : card.gradient.includes("teal")
-                      ? "#2dd4bf"
-                      : "#a78bfa",
-                  }}
-                />
-              </div>
-              <h2 className="text-lg font-semibold text-white mb-1.5 group-hover:text-brand-300 transition-colors">
-                {card.label}
-              </h2>
-              <p className="text-surface-200 text-sm leading-relaxed mb-4">
-                {card.description}
-              </p>
-              <div className="flex items-center text-brand-400 text-sm font-medium opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-x-0 group-hover:translate-x-1">
-                Open <ArrowRight size={14} className="ml-1" />
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
     </div>
   );
 }

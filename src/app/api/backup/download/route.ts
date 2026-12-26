@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/rbac";
 import fs from "fs";
 
-// GET - Download a backup file by ID
+// GET - Download a backup file by ID (Admin only)
 export async function GET(request: NextRequest) {
+  const perm = await requirePermission("backup:manage", request);
+  if (!perm.ok) return perm.response;
   try {
     const { searchParams } = new URL(request.url);
     const idStr = searchParams.get("id");

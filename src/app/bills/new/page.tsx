@@ -12,7 +12,7 @@ function NewBillContent() {
 
 export default function NewBillPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-surface-200">Loading...</div>}>
+    <Suspense fallback={<div className="p-8 text-ink-muted text-sm">Loading...</div>}>
       <NewBillContent />
     </Suspense>
   );

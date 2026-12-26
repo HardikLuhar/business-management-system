@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Save, Trash2, Pencil, X, Calendar, FileDown, Check, Loader2, Wallet, ChevronDown } from "lucide-react";
 import { PortalDropdown } from "@/components/PortalDropdown";
+import { useConfirm } from "@/components/ui";
 import {
   Employee,
   SalaryAdvance,
@@ -19,6 +20,7 @@ interface UpadTabProps {
 }
 
 export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
+  const confirm = useConfirm();
   const [upadMonth, setUpadMonth] = useState(toMonthStr(new Date()));
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [upadList, setUpadList] = useState<SalaryAdvance[]>([]);
@@ -147,7 +149,13 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
   };
 
   const deleteUpad = async (id: number) => {
-    if (!confirm("Delete this advance record?")) return;
+    const ok = await confirm({
+      title: "Delete advance record",
+      message: "Delete this advance (upad) record?",
+      confirmLabel: "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/employees/upad/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed");
@@ -173,8 +181,8 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
   return (
     <div className="animate-fade-in space-y-6">
       <div className="glass-card p-5" style={{ transform: "none" }}>
-        <h2 className="text-base font-semibold text-white flex items-center gap-2 mb-4">
-          <Wallet size={16} className="text-brand-400" />
+        <h2 className="text-base font-semibold text-ink flex items-center gap-2 mb-4">
+          <Wallet size={16} className="text-forest" />
           Record Advance (ઉપાડ)
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
@@ -232,7 +240,7 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
 
       <div className="glass-card p-4" style={{ transform: "none" }}>
         <div className="flex flex-wrap items-center gap-3">
-          <Calendar size={16} className="text-surface-200" />
+          <Calendar size={16} className="text-ink-secondary" />
           <input
             type="month"
             value={upadMonth}
@@ -251,7 +259,7 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
               </option>
             ))}
           </select>
-          <span className="text-white font-medium text-sm ml-auto hidden sm:inline">
+          <span className="text-ink font-medium text-sm ml-auto hidden sm:inline">
             {formatMonth(upadMonth)}
           </span>
           <div>
@@ -271,16 +279,16 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
             >
               <button
                 onClick={() => doExport("upad_all")}
-                className="w-full text-left px-3 py-2 text-sm rounded-lg text-surface-100 hover:bg-surface-600/60 transition-colors cursor-pointer"
+                className="w-full text-left px-3 py-2 text-sm rounded-lg text-ink hover:bg-subtle/60 transition-colors cursor-pointer"
               >
                 All Employees
               </button>
-              <div className="border-t border-surface-500/30 my-1" />
+              <div className="border-t border-line my-1" />
               {activeEmployees.map((emp) => (
                 <button
                   key={emp.id}
                   onClick={() => doExport("upad_single", emp.id)}
-                  className="w-full text-left px-3 py-2 text-sm rounded-lg text-surface-100 hover:bg-surface-600/60 transition-colors cursor-pointer"
+                  className="w-full text-left px-3 py-2 text-sm rounded-lg text-ink hover:bg-subtle/60 transition-colors cursor-pointer"
                 >
                   {emp.name}
                 </button>
@@ -292,14 +300,14 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
 
       {Object.keys(upadTotals).length > 0 && (
         <div className="glass-card p-4" style={{ transform: "none" }}>
-          <h3 className="text-sm font-semibold text-surface-100 mb-3">Monthly Upad Summary</h3>
+          <h3 className="text-sm font-semibold text-ink mb-3">Monthly Upad Summary</h3>
           <div className="flex flex-wrap gap-3">
             {Object.entries(upadTotals).map(([empId, total]) => {
               const emp = activeEmployees.find((e) => e.id === parseInt(empId));
               return (
-                <div key={empId} className="px-3 py-2 rounded-lg bg-surface-700/50 border border-surface-500/20">
-                  <span className="text-xs text-surface-200">{emp?.name || `#${empId}`}</span>
-                  <div className="text-sm font-semibold text-amber-400 tabular-nums">{formatCurrency(total)}</div>
+                <div key={empId} className="px-3 py-2 rounded-lg bg-subtle/60 border border-line">
+                  <span className="text-xs text-ink-secondary">{emp?.name || `#${empId}`}</span>
+                  <div className="text-sm font-semibold text-warning-fg tabular-nums">{formatCurrency(total)}</div>
                 </div>
               );
             })}
@@ -308,22 +316,22 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
       )}
 
       <div className="glass-card overflow-hidden" style={{ transform: "none" }}>
-        <div className="flex items-center justify-between p-4 border-b border-surface-500/20">
-          <h2 className="text-base font-semibold text-white flex items-center gap-2">
-            <Wallet size={16} className="text-brand-400" />
+        <div className="flex items-center justify-between p-4 border-b border-line">
+          <h2 className="text-base font-semibold text-ink flex items-center gap-2">
+            <Wallet size={16} className="text-forest" />
             Advance History
-            <span className="text-surface-200 text-sm font-normal ml-1">({upadList.length})</span>
+            <span className="text-ink-secondary text-sm font-normal ml-1">({upadList.length})</span>
           </h2>
         </div>
         {loading ? (
           <div className="p-12 text-center">
-            <Loader2 size={28} className="mx-auto mb-2 text-brand-400 animate-spin" />
-            <p className="text-surface-200 text-sm">Loading…</p>
+            <Loader2 size={28} className="mx-auto mb-2 text-forest animate-spin" />
+            <p className="text-ink-secondary text-sm">Loading…</p>
           </div>
         ) : upadList.length === 0 ? (
           <div className="p-12 text-center">
-            <Wallet size={36} className="mx-auto mb-2 text-surface-300" />
-            <p className="text-surface-200 text-sm">No advance records for this period</p>
+            <Wallet size={36} className="mx-auto mb-2 text-ink-muted" />
+            <p className="text-ink-secondary text-sm">No advance records for this period</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -343,8 +351,8 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
                   const isEditing = editingUpad?.id === adv.id;
                   if (isEditing) {
                     return (
-                      <tr key={adv.id} className="bg-surface-700/30">
-                        <td className="text-surface-300 text-xs">{i + 1}</td>
+                      <tr key={adv.id} className="bg-subtle/40">
+                        <td className="text-ink-muted text-xs">{i + 1}</td>
                         <td>
                           <input
                             type="date"
@@ -386,14 +394,14 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
                           <div className="flex items-center gap-1">
                             <button
                               onClick={saveEdit}
-                              className="btn-icon !p-1.5 text-emerald-400 hover:!text-emerald-300"
+                              className="btn-icon !p-1.5 text-success-fg hover:!text-success-fg"
                               title="Save"
                             >
                               <Check size={14} />
                             </button>
                             <button
                               onClick={() => setEditingUpad(null)}
-                              className="btn-icon !p-1.5 text-surface-300 hover:!text-red-400"
+                              className="btn-icon !p-1.5 text-ink-muted hover:!text-danger-fg"
                               title="Cancel"
                             >
                               <X size={14} />
@@ -406,18 +414,18 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
 
                   return (
                     <tr key={adv.id} className="group">
-                      <td className="text-surface-300 text-xs">{i + 1}</td>
-                      <td className="text-surface-200 text-xs">{formatDisplayDate(adv.date)}</td>
+                      <td className="text-ink-muted text-xs">{i + 1}</td>
+                      <td className="text-ink-secondary text-xs">{formatDisplayDate(adv.date)}</td>
                       <td className="font-medium">{adv.employee.name}</td>
-                      <td className="text-right font-semibold tabular-nums text-amber-400">
+                      <td className="text-right font-semibold tabular-nums text-warning-fg">
                         {formatCurrency(adv.amount)}
                       </td>
-                      <td className="text-surface-200 text-xs">{adv.notes || "—"}</td>
+                      <td className="text-ink-secondary text-xs">{adv.notes || "—"}</td>
                       <td>
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => startEdit(adv)}
-                            className="btn-icon !p-1.5 text-blue-400 hover:!text-blue-300"
+                            className="btn-icon !p-1.5 text-info-fg hover:!text-info-fg"
                             title="Edit"
                             disabled={editingUpad !== null}
                           >
@@ -425,7 +433,7 @@ export function UpadTab({ activeEmployees, showToast }: UpadTabProps) {
                           </button>
                           <button
                             onClick={() => deleteUpad(adv.id)}
-                            className="btn-icon !p-1.5 text-red-400 hover:!text-red-300"
+                            className="btn-icon !p-1.5 text-danger-fg hover:!text-danger-fg"
                             title="Delete"
                             disabled={editingUpad !== null}
                           >
