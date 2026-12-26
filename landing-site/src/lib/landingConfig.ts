@@ -1,24 +1,46 @@
 /**
- * Release and landing-page configuration for the standalone CATNESS download website.
- * Update `downloadUrl`, `fileSize`, and `releaseDate` whenever a new Windows installer is published.
+ * Release and manual UPI QR payment configuration for the standalone CATNESS website.
+ *
+ * To activate your QR code:
+ * 1. Save your UPI QR image to: landing-site/public/images/payment-qr.png
+ * 2. Set `qrImagePath: "/images/payment-qr.png"` below
+ * 3. Fill in your real `payeeName`, `upiId`, `whatsappNumber`, and/or `contactEmail`
  */
+export interface PaymentConfig {
+  priceFormatted: string;
+  /** Path under landing-site/public/, e.g. "/images/payment-qr.png" */
+  qrImagePath: string | null;
+  /** Display name shown under the QR code */
+  payeeName: string | null;
+  /** Optional UPI ID with copy button, e.g. "yourname@upi" */
+  upiId: string | null;
+  /** Optional WhatsApp number with country code, digits only (e.g. "919876543210") */
+  whatsappNumber: string | null;
+  /** Optional email address to receive payment screenshots */
+  contactEmail: string | null;
+}
+
+export const PAYMENT_CONFIG: PaymentConfig = {
+  priceFormatted: "₹10,000",
+  qrImagePath: null,
+  payeeName: null,
+  upiId: null,
+  whatsappNumber: null,
+  contactEmail: null,
+};
+
 export interface DownloadConfig {
   appName: string;
   version: string;
-  /** Verified HTTPS release URL (e.g. GitHub Releases asset URL). */
-  downloadUrl: string | null;
-  /** Exact built installer file size (e.g. "137.4 MB"). */
-  fileSize: string | null;
+  fileSize: string;
   supportedOs: string;
-  releaseDate: string | null;
+  releaseDate: string;
   installerFilename: string;
 }
 
 export const DOWNLOAD_CONFIG: DownloadConfig = {
   appName: "CATNESS",
   version: "1.0.0",
-  downloadUrl:
-    "https://github.com/HardikLuhar/business-management-system/releases/download/v1.0.0/CatNess-Setup-1.0.0.exe",
   fileSize: "137.4 MB",
   supportedOs: "Windows 10 / 11 (64-bit)",
   releaseDate: "2026-12-27",

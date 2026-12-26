@@ -64,7 +64,7 @@ export function SiteNavbar() {
         <div className="hidden md:flex items-center gap-2.5 shrink-0">
           <a href="#download" className="btn-primary btn-sm">
             <Download size={14} />
-            Download
+            Buy — ₹10,000
           </a>
         </div>
 
@@ -102,7 +102,7 @@ export function SiteNavbar() {
                 className="btn-primary w-full justify-center"
               >
                 <Download size={15} />
-                Download for Windows
+                Buy Now — ₹10,000
               </a>
             </div>
           </nav>

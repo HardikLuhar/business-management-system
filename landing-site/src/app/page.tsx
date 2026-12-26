@@ -141,7 +141,7 @@ export default function LandingPage() {
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <a href="#download" className="btn-primary !px-5 !py-2.5 text-sm">
                   <Download size={16} />
-                  Download for Windows
+                  Buy Now — ₹10,000
                 </a>
                 <a href="#features" className="btn-secondary !px-5 !py-2.5 text-sm">
                   Explore Features

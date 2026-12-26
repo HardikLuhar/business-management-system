@@ -52,7 +52,7 @@ export function LandingFooter() {
               </li>
               <li>
                 <a href="#download" className="hover:text-forest transition-colors">
-                  Windows Installer
+                  Buy via UPI QR — ₹10,000
                 </a>
               </li>
             </ul>
