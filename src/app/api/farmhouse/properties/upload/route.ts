@@ -4,6 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import { requirePermission } from "@/lib/rbac";
 import { requireModule } from "@/lib/modules";
+import { getUploadsDir } from "@/lib/paths";
 
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const uploadsDir = path.join(process.cwd(), "uploads");
+    const uploadsDir = getUploadsDir();
     await mkdir(uploadsDir, { recursive: true });
 
     const sanitized = path.basename(file.name).replace(/[^a-zA-Z0-9._-]/g, "_");

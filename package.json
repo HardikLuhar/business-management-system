@@ -1,13 +1,19 @@
 {
   "name": "business-manager",
   "version": "1.0.0",
+  "description": "CatNess — Offline-first catering & farmhouse business management desktop application.",
+  "author": "Luhar Hardik",
+  "main": "electron/main.cjs",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "desktop:prepare": "node scripts/prepare-standalone.cjs",
+    "desktop:dev": "electron .",
+    "desktop:build": "next build && node scripts/prepare-standalone.cjs && electron-builder --win nsis"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.8.0",
@@ -26,10 +32,13 @@
     "xlsx-js-style": "^1.2.0"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "electron": "^42.11.18",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.2.10",
     "tailwindcss": "^4.3.3",

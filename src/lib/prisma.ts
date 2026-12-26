@@ -1,18 +1,12 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
-import path from 'path';
+import { getDbPath } from './paths';
+
+export { getDbPath };
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
-
-/** Returns the path to the SQLite database file */
-export function getDbPath(): string {
-  if (process.env.DATABASE_PATH) {
-    return path.resolve(process.env.DATABASE_PATH);
-  }
-  return path.join(process.cwd(), 'dev.db');
-}
 
 function createPrismaClient() {
   const dbPath = getDbPath();

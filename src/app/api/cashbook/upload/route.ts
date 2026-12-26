@@ -2,10 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { requirePermission } from "@/lib/rbac";
-
-export function getUploadsDir(): string {
-  return path.join(process.cwd(), "uploads");
-}
+import { getUploadsDir } from "@/lib/paths";
 
 // POST - handle file upload for cash book attachments (Admin/NormalUser)
 export async function POST(request: NextRequest) {

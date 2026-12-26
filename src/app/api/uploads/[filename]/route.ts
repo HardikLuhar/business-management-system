@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
+import { getUploadsDir } from "@/lib/paths";
 
 const MIME_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -30,8 +31,8 @@ export async function GET(
     }
 
     // Check runtime uploads/ directory first, then legacy public/uploads/
-    const runtimePath = path.resolve(process.cwd(), "uploads", safeName);
-    const legacyPath = path.resolve(process.cwd(), "public", "uploads", safeName);
+    const runtimePath = path.resolve(getUploadsDir(), safeName);
+    const legacyPath = path.resolve(/*turbopackIgnore: true*/ process.cwd(), "public", "uploads", safeName);
 
     let targetPath: string | null = null;
     if (fs.existsSync(runtimePath) && fs.statSync(runtimePath).isFile()) {

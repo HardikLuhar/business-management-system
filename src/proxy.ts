@@ -9,6 +9,7 @@ const PUBLIC_PATHS = [
   "/api/auth/setup",
   "/api/auth/status",
   "/api/auth/logout",
+  "/api/backup/oauth/callback",
 ];
 
 export async function proxy(request: NextRequest) {

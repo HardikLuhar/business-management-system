@@ -339,8 +339,18 @@ export default function BackupRestore() {
       const res = await fetch("/api/backup/connect-google", { method: "POST" });
       const json = await res.json();
       if (res.ok && json.authUrl) {
-        // Open Google OAuth in a new window/tab
-        window.open(json.authUrl, "_self");
+        if (window.catnessDesktop?.isDesktop) {
+          // Open Google sign-in in the user's default system browser on Desktop
+          const result = await window.catnessDesktop.openExternal(json.authUrl);
+          if (result.ok) {
+            showToast("Opened Google sign-in in your browser. Return here after approving.");
+          } else {
+            showToast(result.error || "Could not open system browser", "error");
+          }
+          setConnecting(false);
+        } else {
+          window.open(json.authUrl, "_self");
+        }
       } else {
         showToast(json.error || "Failed to connect Google Drive", "error");
         setConnecting(false);

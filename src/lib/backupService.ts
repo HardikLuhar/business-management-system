@@ -2,7 +2,8 @@ import AdmZip from "adm-zip";
 import path from "path";
 import fs from "fs";
 import os from "os";
-import { prisma, getDbPath } from "./prisma";
+import { prisma } from "./prisma";
+import { getDbPath, getBackupsDir, getUploadsDir } from "./paths";
 import { tryCloudUpload } from "./googleDriveService";
 import Database from "better-sqlite3";
 
@@ -10,13 +11,13 @@ import Database from "better-sqlite3";
 const APP_VERSION = "1.0.0";
 const SQLITE_HEADER = "SQLite format 3\0";
 
-/** Returns the AppData backup directory for storing backups */
+/** Returns the backup directory (%APPDATA%\CatNess\Backups in desktop mode, legacy AppData path on web). */
 export function getBackupDir(): string {
-  const appDataDir = path.join(os.homedir(), "AppData", "Roaming", "BusinessManager", "Backups");
-  if (!fs.existsSync(appDataDir)) {
-    fs.mkdirSync(appDataDir, { recursive: true });
+  const backupDir = getBackupsDir();
+  if (!fs.existsSync(backupDir)) {
+    fs.mkdirSync(backupDir, { recursive: true });
   }
-  return appDataDir;
+  return backupDir;
 }
 
 /** Get the project root */
@@ -144,7 +145,7 @@ async function _createZipBackup(
   }
 
   // 2. Add uploads directory (both runtime uploads/ and legacy public/uploads/)
-  const runtimeUploadsDir = path.join(projectRoot, "uploads");
+  const runtimeUploadsDir = getUploadsDir();
   if (fs.existsSync(runtimeUploadsDir)) {
     _addDirectoryToZip(zip, runtimeUploadsDir, "uploads");
   }
@@ -304,7 +305,6 @@ export async function restoreBackup(zipPath: string): Promise<{ success: boolean
   }
 
   try {
-    const projectRoot = getProjectRoot();
     const zip = new AdmZip(zipPath);
 
     // 2. Create a full safety backup before overwriting live database
@@ -364,7 +364,7 @@ export async function restoreBackup(zipPath: string): Promise<{ success: boolean
     }
 
     // 4. Restore uploads into runtime uploads/ directory with strict path confinement
-    const uploadsDir = path.resolve(projectRoot, "uploads");
+    const uploadsDir = path.resolve(getUploadsDir());
     const uploadEntries = zip.getEntries().filter((e) => e.entryName.replace(/\\/g, "/").startsWith("uploads/"));
 
     if (uploadEntries.length > 0) {

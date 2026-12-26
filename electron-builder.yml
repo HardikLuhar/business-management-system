@@ -1,0 +1,62 @@
+appId: com.luharhardik.catness
+productName: CatNess
+copyright: Copyright © 2026 Luhar Hardik
+
+directories:
+  output: release
+
+asar: true
+npmRebuild: false
+afterPack: scripts/after-pack.cjs
+
+files:
+  - electron/**/*
+  - package.json
+  - "!node_modules/**/*"
+  - "!dist-electron/**/*"
+  - "!release/**/*"
+  - "!**/*.db"
+  - "!**/*.db-*"
+  - "!**/.env*"
+  - "!uploads/**"
+  - "!public/uploads/**"
+  - "!.test-backups/**"
+  - "!oauth-site/**"
+  - "!dev.db"
+
+extraResources:
+  - from: dist-electron/standalone
+    to: standalone
+    filter:
+      - "**/*"
+      - "!**/*.db"
+      - "!**/*.db-*"
+      - "!**/.env*"
+      - "!uploads/**"
+      - "!public/uploads/**"
+      - "!.test-backups/**"
+      - "!oauth-site/**"
+      - "!**/Gemini_Generated_Image_*.png"
+  - from: dist-electron/prisma/migrations
+    to: prisma/migrations
+
+win:
+  icon: electron/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: CatNess-Setup-${version}.exe
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CatNess
+  uninstallDisplayName: CatNess
+  installerIcon: electron/icon.ico
+  uninstallerIcon: electron/icon.ico
+  installerHeaderIcon: electron/icon.ico

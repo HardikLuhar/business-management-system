@@ -1,5 +1,7 @@
-import { google, type drive_v3 } from "googleapis";
+import { google, Auth, type drive_v3 } from "googleapis";
 import { prisma } from "./prisma";
+import { isDesktopMode } from "./paths";
+import crypto from "crypto";
 import fs from "fs";
 import dns from "dns";
 
@@ -17,50 +19,147 @@ const MONTH_NAMES = [
   "July", "August", "September", "October", "November", "December",
 ];
 
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+interface PendingOAuthState {
+  codeVerifier: string;
+  redirectUri: string;
+  createdAt: number;
+  mode: "desktop" | "web";
+}
+
+const globalForOAuth = globalThis as unknown as {
+  __catnessPendingOAuthStates?: Map<string, PendingOAuthState>;
+};
+
+function getPendingStates(): Map<string, PendingOAuthState> {
+  if (!globalForOAuth.__catnessPendingOAuthStates) {
+    globalForOAuth.__catnessPendingOAuthStates = new Map();
+  }
+  const map = globalForOAuth.__catnessPendingOAuthStates;
+  const now = Date.now();
+  for (const [key, entry] of map.entries()) {
+    if (now - entry.createdAt > OAUTH_STATE_TTL_MS) {
+      map.delete(key);
+    }
+  }
+  return map;
+}
+
+/** Consumes and deletes a one-time OAuth state entry (returns null if missing/expired). */
+export function consumeOAuthState(state: string | null | undefined): PendingOAuthState | null {
+  if (!state || typeof state !== "string") return null;
+  const map = getPendingStates();
+  const entry = map.get(state) || null;
+  map.delete(state);
+  if (!entry) return null;
+  if (Date.now() - entry.createdAt > OAUTH_STATE_TTL_MS) return null;
+  return entry;
+}
+
 // ─── OAuth2 Client ─────────────────────────────────────────────────────────────
 
-/** Creates an OAuth2 client from environment variables */
-export function getOAuth2Client() {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI || "http://localhost:3000/api/backup/oauth/callback";
+/** Resolves the OAuth callback redirect URI for desktop loopback or web mode. */
+export function getDefaultRedirectUri(): string {
+  if (process.env.GOOGLE_REDIRECT_URI) {
+    return process.env.GOOGLE_REDIRECT_URI;
+  }
+  if (isDesktopMode() && process.env.PORT) {
+    return `http://127.0.0.1:${process.env.PORT}/api/backup/oauth/callback`;
+  }
+  return "http://localhost:3000/api/backup/oauth/callback";
+}
 
-  if (!clientId || !clientSecret) {
+/** Creates an OAuth2 client from environment variables */
+export function getOAuth2Client(redirectUri?: string) {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET || undefined;
+  const resolvedRedirectUri = redirectUri || getDefaultRedirectUri();
+
+  if (!clientId) {
+    throw new Error(
+      isDesktopMode()
+        ? "Google OAuth credentials not configured. Add googleClientId (and googleClientSecret if issued) to %APPDATA%\\CatNess\\config.json."
+        : "Google OAuth credentials not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env"
+    );
+  }
+  if (!isDesktopMode() && !clientSecret) {
     throw new Error("Google OAuth credentials not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env");
   }
 
-  return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
+  return new google.auth.OAuth2(clientId, clientSecret, resolvedRedirectUri);
 }
 
 /** Check if Google OAuth credentials are configured in environment */
 export function isGoogleConfigured(): boolean {
+  if (isDesktopMode()) {
+    return !!process.env.GOOGLE_CLIENT_ID;
+  }
   return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
-/** Generates the Google consent URL for user authorization */
-export function getAuthUrl(): string {
-  const oauth2Client = getOAuth2Client();
+/** Generates the Google consent URL with one-time state and PKCE (S256). */
+export function getAuthUrl(options?: {
+  redirectUri?: string;
+  mode?: "desktop" | "web";
+}): string {
+  const mode = options?.mode ?? (isDesktopMode() ? "desktop" : "web");
+  const redirectUri = options?.redirectUri || getDefaultRedirectUri();
+  const oauth2Client = getOAuth2Client(redirectUri);
+
+  const state = crypto.randomBytes(32).toString("base64url");
+  const codeVerifier = crypto.randomBytes(32).toString("base64url");
+  const codeChallenge = crypto
+    .createHash("sha256")
+    .update(codeVerifier)
+    .digest("base64url");
+
+  const pendingStates = getPendingStates();
+  pendingStates.set(state, {
+    codeVerifier,
+    redirectUri,
+    createdAt: Date.now(),
+    mode,
+  });
+
   return oauth2Client.generateAuthUrl({
     access_type: "offline",
     scope: SCOPES,
     prompt: "consent", // Force consent to always get refresh_token
+    state,
+    code_challenge: codeChallenge,
+    code_challenge_method: Auth.CodeChallengeMethod.S256,
   });
 }
 
 // ─── OAuth Callback ────────────────────────────────────────────────────────────
 
 /**
- * Exchanges the authorization code for tokens.
- * Stores the refresh token, connected email, and root folder ID in the database.
+ * Validates and consumes the one-time OAuth state, exchanges the authorization
+ * code with the stored PKCE code_verifier, and persists the refresh token,
+ * connected email, and root folder ID in the database.
  */
-export async function handleOAuthCallback(code: string): Promise<{
+export async function handleOAuthCallback(
+  code: string,
+  state: string | null | undefined
+): Promise<{
   email: string;
   folderId: string;
+  mode: "desktop" | "web";
 }> {
-  const oauth2Client = getOAuth2Client();
+  const pending = consumeOAuthState(state);
+  if (!pending) {
+    throw new Error("Invalid, expired, or already-used sign-in state. Please start Google sign-in again from CatNess.");
+  }
 
-  // Exchange code for tokens
-  const { tokens } = await oauth2Client.getToken(code);
+  const oauth2Client = getOAuth2Client(pending.redirectUri);
+
+  // Exchange code for tokens using PKCE code_verifier
+  const { tokens } = await oauth2Client.getToken({
+    code,
+    codeVerifier: pending.codeVerifier,
+    redirect_uri: pending.redirectUri,
+  });
   if (!tokens.refresh_token) {
     throw new Error("No refresh token received. Please revoke access and try again.");
   }
@@ -101,7 +200,7 @@ export async function handleOAuthCallback(code: string): Promise<{
   });
 
   console.log(`[GoogleDrive] Connected successfully as ${email}`);
-  return { email, folderId };
+  return { email, folderId, mode: pending.mode };
 }
 
 // ─── Access Token Management ───────────────────────────────────────────────────
