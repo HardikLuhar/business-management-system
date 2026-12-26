@@ -1,0 +1,209 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-app: #f6f7f3;
+  --color-card: #ffffff;
+  --color-subtle: #eef0ea;
+  --color-sidebar: #fbfbf9;
+  --color-line: #e5e8e1;
+  --color-line-strong: #cfd5c9;
+
+  --color-ink: #18241e;
+  --color-ink-secondary: #4e5d55;
+  --color-ink-muted: #66756c;
+
+  --color-forest: #203f30;
+  --color-forest-hover: #183024;
+  --color-forest-soft: #e8eee9;
+  --color-sage: #789477;
+  --color-sage-soft: #edf2ec;
+
+  --color-catering: #203f30;
+  --color-catering-soft: #e8eee9;
+  --color-farmhouse: #0f5d52;
+  --color-farmhouse-soft: #eaf5f3;
+
+  --color-warning-fg: #92400e;
+  --color-warning-bg: #fffbeb;
+  --color-warning-border: #fde68a;
+}
+
+:root {
+  color-scheme: light;
+  --bg-app: #f6f7f3;
+  --bg-card: #ffffff;
+  --bg-subtle: #eef0ea;
+  --bg-sidebar: #fbfbf9;
+  --border-default: #e5e8e1;
+  --border-strong: #cfd5c9;
+  --ink-primary: #18241e;
+  --ink-secondary: #4e5d55;
+  --ink-muted: #66756c;
+  --forest: #203f30;
+  --forest-hover: #183024;
+  --forest-soft: #e8eee9;
+  --farmhouse: #0f5d52;
+  --farmhouse-soft: #eaf5f3;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  html,
+  body {
+    background-color: var(--bg-app);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: rgba(32, 63, 48, 0.16);
+    color: var(--ink-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--forest);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-default);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(24, 36, 30, 0.04);
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  .btn-primary {
+    background: var(--forest);
+    color: #ffffff;
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    font-weight: 500;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    border: 1px solid var(--forest);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--forest-hover);
+    border-color: var(--forest-hover);
+  }
+
+  .btn-secondary {
+    background: #ffffff;
+    color: var(--ink-primary);
+    padding: 0.5rem 0.95rem;
+    border-radius: 8px;
+    font-weight: 500;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    border: 1px solid var(--border-strong);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--bg-subtle);
+    border-color: #b7c0b0;
+  }
+
+  .btn-icon {
+    background: transparent;
+    color: var(--ink-secondary);
+    padding: 0.4rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .btn-icon:hover:not(:disabled) {
+    background: var(--bg-subtle);
+    color: var(--ink-primary);
+  }
+
+  .btn-sm {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.8125rem;
+    border-radius: 7px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.175rem 0.575rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.125rem;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+
+  .badge-catering {
+    background: var(--forest-soft);
+    color: var(--forest);
+    border-color: #cbd8ce;
+  }
+
+  .badge-farmhouse {
+    background: var(--farmhouse-soft);
+    color: var(--farmhouse);
+    border-color: #bddcd7;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
